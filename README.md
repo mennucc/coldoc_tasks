@@ -198,17 +198,17 @@ the code flow, when forking is not needed.
     def cmd(arg):
         pass # do something useful
     # list of arguments
-    a = list([1,3,4,5,6,99])
+    a = [1, 3, 4, 5, 6, 99]
     # list of jobs
-    ff = list(range(len(a))
+    ff = [None] * len(a)
     # schedule
-    for j in a:
+    for idx, arg in enumerate(a):
         # if there is only one job, no need to fork
-        ff[j] = fork_class(use_fork = (len(a) > 1 ))
-        ff[j].run(cmd, j)
+        ff[idx] = fork_class(use_fork=(len(a) > 1))
+        ff[idx].run(cmd, arg)
     # get results
-    for j in a:
-        ff[j.wait()
+    for job in ff:
+        job.wait()
 
 
 Django
