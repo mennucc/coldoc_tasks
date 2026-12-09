@@ -4,8 +4,27 @@ set -e
 
 if test ! -d ".git" ; then
  echo Must be run from the base directory of the GIT repository
- exit
+ exit 1
 fi
+
+################ virtualenv
+
+# git does not activate the virtualenv: if none is active, activate `venv`
+# (a symlink to the virtualenv in use, e.g. venv3.14)
+if test -z "$VIRTUAL_ENV" ; then
+    if test -f venv/bin/activate ; then
+        echo "Activating virtualenv venv -> $(readlink venv)"
+        . venv/bin/activate
+    else
+        echo 'No virtualenv is active, and there is no venv/bin/activate' >&2
+        exit 1
+    fi
+fi
+# fail early if the python environment is not usable
+python3 -c 'import celery, psutil, plain_config, flake8' || {
+    echo "The python environment $(command -v python3) lacks some requirements" >&2
+    exit 1
+}
 
 ################
 
@@ -78,7 +97,7 @@ cp -av  "$origdir"/sub/wrap_lockfile/wrap_lockfile.py -t "$t"/coldoc_tasks/
 
 pushd $t
 
-flake8 .  --select=E9,F63,F7,F82
+python3 -m flake8 .  --select=E9,F63,F7,F82
 
 for s in unittests/test*py ; do
     if test -f "$s" ; then
