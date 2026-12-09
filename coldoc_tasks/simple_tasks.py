@@ -40,11 +40,11 @@ class fork_class_base(object):
         self.use_fork_ = v and self.can_fork()
     @property
     def traceback(self):
-        "returns the exception (if any)"
+        "return the traceback of the exception of the job (if any), as a list of strings"
         return self.traceback_
     @property
     def exception(self):
-        "return the traceback, as a list of strings"
+        "return the exception raised by the job (if any)"
         return self.exception_
 
 #####################################
