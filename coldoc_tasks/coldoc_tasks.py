@@ -69,7 +69,7 @@ and writes the infofile
 """
 
 
-import os, sys, time, pickle, base64, functools
+import os, sys, io, time, pickle, base64, functools
 import subprocess, multiprocessing.managers
 import random, socket, struct, tempfile, copy, threading
 from pathlib  import Path
@@ -108,7 +108,8 @@ from coldoc_tasks.simple_tasks import fork_class_base
 from coldoc_tasks.task_utils import _normalize_pythonpath, mychmod, proc_join, format_exception, is_socket_in_use
 from coldoc_tasks.wrap_lockfile import mylockfile, myLockTimeout
 import plain_config
-from coldoc_tasks.exceptions import *
+# explicit, so that flake8 can find undefined names (`import *` hid a missing `io`)
+from coldoc_tasks.exceptions import ColdocTasksException, ColdocTasksProcessLookupError, ColdocTasksTimeoutError
 
 
 __all__ = ('get_manager', 'run_server', 'ping', 'server_pid', 'status', 'shutdown', 'test', 'fork_class',

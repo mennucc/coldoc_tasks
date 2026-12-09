@@ -68,6 +68,21 @@ class TestDaemon(unittest.TestCase):
 
 
         
+    def test_daemon_no_logfile(self):
+        " the server starts also without a `logfile` (BUGS26 T13: NameError `io`) "
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        info = os.path.join(tmpdir, 'info')
+        try:
+            proc, info_ = CT.tasks_daemon_autostart(infofile=info)
+            self.assertEqual(info_, info)
+            self.assertTrue(proc, proc)
+            address, authkey = CT.tasks_server_readinfo(info)[:2]
+            self.assertTrue(CT.ping(address, authkey))
+            CT.shutdown(address, authkey)
+            TU.proc_join(proc)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def test_daemon_twice(self):
         with tempfile.NamedTemporaryFile(prefix='info_', delete=False) as t:
             info = t.name
