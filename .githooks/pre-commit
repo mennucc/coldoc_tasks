@@ -83,7 +83,9 @@ echo ============= TEST IN $t
 git archive HEAD | ( cd $t ; tar xf - )
 
 
-git diff --cached | ( cd $t ; patch -p1 )
+# a change of a submodule (e.g. sub/wrap_lockfile) cannot be applied by `patch`;
+# the code of the submodule is copied below from the working tree
+git diff --cached --ignore-submodules=all | ( cd $t ; patch -p1 )
 
 ######### hack
 
