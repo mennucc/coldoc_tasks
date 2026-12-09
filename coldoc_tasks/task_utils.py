@@ -172,6 +172,42 @@ class choose_best_fork_class(object):
 
 ######################################
 
+def python_interpreter(python=None):
+    """ the python interpreter used to start the servers: the argument `python`
+    if given, else the environment variable `COLDOC_TASKS_PYTHON`, else the
+    python of the environment of this process (`sys.prefix`, also under mod_wsgi,
+    where `sys.executable` may not be a python), else `sys.executable`,
+    else `python3` from the `PATH`.
+
+    (`python3` from the `PATH` may be outside the virtualenv, and lack the
+    required packages.)
+    """
+    if python:
+        return str(python)
+    python = os.environ.get('COLDOC_TASKS_PYTHON')
+    if python:
+        return python
+    v = sys.version_info
+    if os.name == 'nt':
+        candidates = [osjoin(sys.prefix, 'python.exe'), osjoin(sys.prefix, 'Scripts', 'python.exe')]
+    else:
+        candidates = [osjoin(sys.prefix, 'bin', 'python{}.{}'.format(v.major, v.minor)),
+                      osjoin(sys.prefix, 'bin', 'python{}'.format(v.major)),
+                      osjoin(sys.prefix, 'bin', 'python')]
+    for python in candidates:
+        if os.path.isfile(python) and os.access(python, os.X_OK):
+            return python
+    python = sys.executable
+    if python and os.path.basename(python).lower().startswith('python'):
+        return python
+    import shutil
+    python = shutil.which('python3')
+    if python:
+        return python
+    logger.error('Cannot find a python interpreter, using `python3`')
+    return 'python3'
+
+
 def _normalize_pythonpath(pythonpath):
     if isinstance(pythonpath, Path):
         pythonpath = [pythonpath]

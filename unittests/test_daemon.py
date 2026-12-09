@@ -101,6 +101,28 @@ class TestDaemon(unittest.TestCase):
                 TU.proc_join(proc)
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_daemon_path_without_venv(self):
+        " the server starts with the python of this process, not `python3` of PATH (BUGS26 T6) "
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        info = os.path.join(tmpdir, 'info')
+        old = os.environ.get('PATH')
+        # a PATH that leads to the system python, outside any virtualenv
+        os.environ['PATH'] = os.pathsep.join(('/usr/bin', '/bin'))
+        proc = None
+        try:
+            proc, info_ = CT.tasks_daemon_autostart(infofile=info, logfile=True)
+        finally:
+            os.environ['PATH'] = old
+        try:
+            self.assertTrue(proc, proc)
+            address, authkey = CT.tasks_server_readinfo(info)[:2]
+            self.assertTrue(CT.ping(address, authkey))
+        finally:
+            if proc:
+                CT.shutdown(*CT.tasks_server_readinfo(info)[:2])
+                TU.proc_join(proc)
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def test_result_expiry(self):
         " a result never collected is discarded, and its job forgotten (BUGS26 T10) "
         tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')

@@ -105,7 +105,8 @@ if __name__ == '__main__':
 
 
 from coldoc_tasks.simple_tasks import fork_class_base
-from coldoc_tasks.task_utils import _normalize_pythonpath, mychmod, proc_join, format_exception, is_socket_in_use
+from coldoc_tasks.task_utils import _normalize_pythonpath, mychmod, proc_join, format_exception, is_socket_in_use, \
+     python_interpreter
 from coldoc_tasks.wrap_lockfile import mylockfile, myLockTimeout
 import plain_config
 # explicit, so that flake8 can find undefined names (`import *` hid a missing `io`)
@@ -1022,11 +1023,14 @@ def _read_django_settings(kwargs, settings):
     kwargs['default_tempdir'] = default_tempdir
     #
     kwargs['pythonpath'] = _sanitize_pythonpath_setting(getattr(settings, 'COLDOC_TASKS_PYTHONPATH', None))
+    kwargs['python'] = getattr(settings, 'COLDOC_TASKS_PYTHON', None)
     kwargs['with_django'] = os.environ.get('DJANGO_SETTINGS_MODULE')
 
 def tasks_django_server_start(settings, **kwargs):
     """Start the task server using parameters extracted from Django settings."""
     _read_django_settings(kwargs, settings)
+    # the interpreter is used only to start the server in a subprocess
+    kwargs.pop('python', None)
     return tasks_server_start(**kwargs)
 
 
@@ -1137,6 +1141,7 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
                            force = False,
                            # this option is used to wrap this function for Django...
                            subcmd=None,
+                           python=None,
                            **kwargs
                            ):
     """ Check if there is a server running using `infofile`;
@@ -1150,7 +1155,8 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
        if `logfile` is `True`, will create a temporary files to store logs;
        if `force` is True, and the server cannot be contacted, remove lock and socket;
        `pythonpath` may be a string, in the format of PYTHONPATH, or a list:
-        it  will be added to sys.path.
+        it  will be added to sys.path;
+       `python` is the interpreter that runs the server (see `task_utils.python_interpreter`).
 
     The env variable 'COLDOC_TASKS_AUTOSTART_OPTIONS' may be used to tune this functions,
     it accepts a comma-separated list of keywords from `nocheck`, `noautostart`, `force` .
@@ -1243,7 +1249,7 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
                 logfile_ = open(os.devnull, 'a')
             #
             cmd = os.path.realpath(__file__)
-            args = ['python3', cmd]
+            args = [python_interpreter(python), cmd]
             if subcmd:
                 args += subcmd + [infofile]
             else:

@@ -43,7 +43,7 @@ if __name__ == '__main__':
 
 
 from coldoc_tasks.simple_tasks import fork_class_base
-from coldoc_tasks.task_utils import _normalize_pythonpath,  format_exception
+from coldoc_tasks.task_utils import _normalize_pythonpath,  format_exception, python_interpreter
 from coldoc_tasks.exceptions import *
 
 ####################### celery machinery
@@ -322,6 +322,7 @@ def tasks_daemon_autostart(celeryconfig,
                            force = False,
                            # this option is used to wrap this function for Django...
                            subcmd=None,
+                           python=None,
                            ):
     """ Check if there is a server running using `celeryconfig`;
     if there is, return `True`,      if not, start it (as a subprocess), and return `proc`
@@ -331,7 +332,8 @@ def tasks_daemon_autostart(celeryconfig,
        if `logfile` is `True`, will create a temporary files to store logs;
        (`force` is ignored);
        `pythonpath` may be a string, in the format of PYTHONPATH, or a list:
-        it  will be added to sys.path.
+        it  will be added to sys.path;
+       `python` is the interpreter that runs the server (see `task_utils.python_interpreter`).
        
     The env variable 'COLDOC_TASKS_AUTOSTART_OPTIONS' may be used to tune this functions,
     it accepts a comma-separated list of keywords from `nocheck`, `noautostart`, `force` .
@@ -391,7 +393,7 @@ def tasks_daemon_autostart(celeryconfig,
                 logfile_ = open(os.devnull, 'a')
             #
             cmd = os.path.realpath(__file__)
-            args = ['python3', cmd]
+            args = [python_interpreter(python), cmd]
             args += ['start', celeryconfig]
             env = dict(os.environ)
             env['COLDOC_TASKS_AUTOSTART_OPTIONS'] = 'nocheck,noautostart'

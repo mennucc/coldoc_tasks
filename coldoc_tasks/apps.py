@@ -33,6 +33,7 @@ def autostart(sett_):
     generic_logfile = getattr(sett_, 'COLDOC_TASKS_LOGFILE', None)
     pythonpath = getattr(sett_, 'COLDOC_TASKS_PYTHONPATH', tuple())
     celeryconfig = getattr(sett_, 'COLDOC_TASKS_CELERYCONFIG', None)
+    python = getattr(sett_, 'COLDOC_TASKS_PYTHON', None)
     for j in autostart:
         if j == 'celery' and j in opt:
             logfile = getattr(sett_, 'COLDOC_TASKS_CELERY_LOGFILE', generic_logfile)
@@ -42,7 +43,8 @@ def autostart(sett_):
             import coldoc_tasks.celery_tasks
             logger.info('Coldoc Tasks: will autostart the Celery daemon')
             proc = coldoc_tasks.celery_tasks.tasks_daemon_autostart(celeryconfig, pythonpath=pythonpath,
-                                                                    logfile=logfile, force=True)
+                                                                    logfile=logfile, force=True,
+                                                                    python=python)
             if not proc:
                 logger.error('Coldoc Tasks app, failed starting Celery daemon')
             elif proc is not True:

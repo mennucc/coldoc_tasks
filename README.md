@@ -261,6 +261,13 @@ Integration with Django is thru these variables in the _setting.py_ file
   `COLDOC_TASKS_PYTHONPATH = BASE_DIR`  
   in a standard `settings.py`. Without this, the server will not find your code.
 
+- `COLDOC_TASKS_PYTHON`  
+  optional path of the python interpreter that runs the autostarted servers;
+  the environment variable with the same name has the same effect.
+  If absent, the python of the environment of the Django process
+  (`sys.prefix`, e.g. the virtualenv) is used, not `python3` from the `PATH`,
+  that may be outside the virtualenv.
+
 
 
 starting the server

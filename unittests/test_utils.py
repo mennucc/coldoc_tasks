@@ -184,6 +184,35 @@ class TestProcJoin(unittest.TestCase):
         # Should have logged a warning about not knowing the process id
         self.assertTrue(any("Don't know the true process id" in msg for msg in cm.output))
 
+class TestPythonInterpreter(unittest.TestCase):
+    " BUGS26 T6 "
+
+    def test_argument_and_environ(self):
+        old = os.environ.pop('COLDOC_TASKS_PYTHON', None)
+        try:
+            self.assertEqual(TU.python_interpreter('/some/python'), '/some/python')
+            os.environ['COLDOC_TASKS_PYTHON'] = '/other/python'
+            self.assertEqual(TU.python_interpreter(), '/other/python')
+            self.assertEqual(TU.python_interpreter('/some/python'), '/some/python')
+        finally:
+            os.environ.pop('COLDOC_TASKS_PYTHON', None)
+            if old is not None:
+                os.environ['COLDOC_TASKS_PYTHON'] = old
+
+    def test_default_is_this_python(self):
+        " the default runs the same python (version and environment) as this process "
+        import subprocess
+        old = os.environ.pop('COLDOC_TASKS_PYTHON', None)
+        try:
+            p = TU.python_interpreter()
+        finally:
+            if old is not None:
+                os.environ['COLDOC_TASKS_PYTHON'] = old
+        self.assertTrue(os.path.isabs(p), p)
+        out = subprocess.run([p, '-c', 'import sys; print(sys.prefix, sys.version_info[:2])'],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(out, '{} {}'.format(sys.prefix, sys.version_info[:2]))
+
 try:
     import celery
 except ImportError:
