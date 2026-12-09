@@ -80,12 +80,11 @@ test -d $t
 echo ============= TEST IN $t
 
 
-git archive HEAD | ( cd $t ; tar xf - )
-
-
-# a change of a submodule (e.g. sub/wrap_lockfile) cannot be applied by `patch`;
-# the code of the submodule is copied below from the working tree
-git diff --cached --ignore-submodules=all | ( cd $t ; patch -p1 )
+# export exactly the index (HEAD + staged changes), as in ColDoc:
+# `git diff --cached | patch` loses binary files, has problems with
+# symlinks and refuses changes of submodules; the code of the submodule
+# is copied below from the working tree
+git checkout-index --all --prefix="$t"/
 
 ######### hack
 
