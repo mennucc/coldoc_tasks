@@ -165,6 +165,14 @@ identifies the scheduled job:
 The value is intended for diagnostics (e.g., matching `status` output) and may
 be reused when correlating logs.
 
+Results never collected
+-----------------------
+
+In the `coldoc` server, the result of a job waits for a `wait()` that collects it.
+If nobody collects it for 24 hours, it is discarded, and the job is forgotten
+by the server. The delay (in seconds) can be changed with the environment
+variable `COLDOC_TASKS_RESULT_EXPIRY`, set when the server is started.
+
 At any time,
 
     fork_class = coldoc_tasks.task_utils.choose_best_fork_class(infofile=None, celeryconfig=None, preferences=('celery','coldoc','simple'))

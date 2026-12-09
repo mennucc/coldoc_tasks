@@ -164,7 +164,21 @@ def get_manager(address, authkey):
 
 ########################
 
-def __socket_server(socket_, access_pair, rets, id_):
+# a result that nobody collects is discarded after this many seconds of
+# inactivity of the socket of its job (see `__socket_server`)
+result_expiry_default = 24 * 3600
+
+def _result_expiry():
+    " from the environment variable COLDOC_TASKS_RESULT_EXPIRY (seconds), default 24 hours "
+    a = os.environ.get('COLDOC_TASKS_RESULT_EXPIRY')
+    if a:
+        try:
+            return float(a)
+        except ValueError:
+            logger.error('Environment variable COLDOC_TASKS_RESULT_EXPIRY=%r is not a number', a)
+    return result_expiry_default
+
+def __socket_server(socket_, access_pair, rets, id_, expiry=None):
     # unpack auth from socket definition
     assert isinstance(access_pair, (tuple,list)), access_pair
     socket_name, auth = access_pair
@@ -180,8 +194,16 @@ def __socket_server(socket_, access_pair, rets, id_):
     with socket_ as s:
         logger.debug('Id %s listening', id_)
         logger.debug('Socket server id %s listening', id_)
+        # if nobody connects for `expiry` seconds, the result is discarded,
+        # otherwise this process and its socket would stay forever
+        s.settimeout(expiry)
         while True:
-            conn, addr = s.accept()
+            try:
+                conn, addr = s.accept()
+            except socket.timeout:
+                logger.warning('Socket server id %s: result never collected in %s seconds, discarded',
+                               id_, expiry)
+                break
             # a client that leaves (e.g. after a timeout of `wait`), is silent,
             # or has a wrong auth must not end this loop: the result would be lost
             try:
@@ -481,7 +503,7 @@ def test(address, authkey, print_=print):
 ######
 
 def _fork_mp_wrapper(*args, **kwargs):
-    id_, pipe, socket_, access_pair_, cmd, k , v, l = args
+    id_, pipe, socket_, access_pair_, cmd, k , v, l, expiry = args
     multiprocessing.log_to_stderr(level=l)
     #
     logger = multiprocessing.get_logger()
@@ -496,7 +518,7 @@ def _fork_mp_wrapper(*args, **kwargs):
     rets = pickle.dumps(ret)
     #
     logger.debug('Command completed; starting socket server for id = %r', id_)
-    __socket_server(socket_, access_pair_, rets, id_)
+    __socket_server(socket_, access_pair_, rets, id_, expiry)
     F = access_pair_[0]
     logger.info('Exited socket loop, removing %r', F)
     os.unlink(F)
@@ -571,6 +593,8 @@ def run_server(address, authkey, infofile, **kwargs):
             logger.info('********** %r', d)
         #
         rand_gen = RandGen()
+        result_expiry = _result_expiry()
+        logger.info('Results not collected are discarded after %s seconds', result_expiry)
         #
         # not sure if the manager uses threads, but in case:
         processes_thread_lock = threading.Lock()
@@ -585,7 +609,25 @@ def run_server(address, authkey, infofile, **kwargs):
             __do_run.value = -1
         #
         Nooone = (None, None, None, None)
+        def _job_alive(proc):
+            if hasattr(proc, 'is_alive'):
+                return proc.is_alive()
+            # a job in a pool
+            return not proc.ready()
+        #
+        def sweep__():
+            " forget the jobs that ended without being joined (result expired, or crashed) "
+            with processes_thread_lock:
+                gone = [id_ for id_, entry in processes.items() if not _job_alive(entry[0])]
+                gone = [(id_, processes.pop(id_)) for id_ in gone]
+            for id_, (proc, pipe, F, started_at) in gone:
+                logger.warning('Forgetting job id = %r: it ended, but its result was never collected', id_)
+                if hasattr(proc, 'is_alive'):
+                    proc_join(proc)
+            return len(gone)
+        #
         def run_cmd__(c, k, v, pipe=None, queue=None):
+            sweep__()
             id_ = rand_gen.rand_string(9)
             F = os.path.join(tempdir, 'socket_' + id_)
             socket_ = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -605,7 +647,7 @@ def run_server(address, authkey, infofile, **kwargs):
             access_pair_ = (F, auth_)
             #
             if queue is None:
-                proc = multiprocessing.Process(target=_fork_mp_wrapper, args=(id_, pipe[1], socket_, access_pair_, c, k, v, l))
+                proc = multiprocessing.Process(target=_fork_mp_wrapper, args=(id_, pipe[1], socket_, access_pair_, c, k, v, l, result_expiry))
                 proc.name = 'coldoc_task '+id_ + ' ' + repr(c.__name__)
                 proc.start()
             else:
@@ -613,7 +655,7 @@ def run_server(address, authkey, infofile, **kwargs):
                     pool_ = pools[queue] = multiprocessing.pool.Pool()
                 else:
                     pool_ = pools[queue]
-                proc = pool_.apply_async(_fork_mp_wrapper, args=(id_, pipe[1], socket_, access_pair_, c, k, v, l))
+                proc = pool_.apply_async(_fork_mp_wrapper, args=(id_, pipe[1], socket_, access_pair_, c, k, v, l, result_expiry))
             #
             pipe0 = pipe[0]
             #pipe0._config['authkey'] = bytes(pipe0._config['authkey'])

@@ -83,6 +83,39 @@ class TestDaemon(unittest.TestCase):
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_result_expiry(self):
+        " a result never collected is discarded, and its job forgotten (BUGS26 T10) "
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        info = os.path.join(tmpdir, 'info')
+        old = os.environ.get('COLDOC_TASKS_RESULT_EXPIRY')
+        os.environ['COLDOC_TASKS_RESULT_EXPIRY'] = '1'
+        try:
+            proc, info_ = CT.tasks_daemon_autostart(infofile=info, logfile=True)
+        finally:
+            if old is None:
+                del os.environ['COLDOC_TASKS_RESULT_EXPIRY']
+            else:
+                os.environ['COLDOC_TASKS_RESULT_EXPIRY'] = old
+        try:
+            self.assertTrue(proc, proc)
+            address, authkey = CT.tasks_server_readinfo(info)[:2]
+            # three jobs whose result nobody collects
+            for j in range(3):
+                f = CT.fork_class(address, authkey)
+                f.run(str, j)
+            self.assertEqual(len(CT.status(address, authkey)['processes']), 3)
+            time.sleep(3)
+            # a new job; the expired ones are forgotten
+            f = CT.fork_class(address, authkey)
+            f.run(str, 7)
+            self.assertEqual(f.wait(timeout=10), '7')
+            self.assertEqual(CT.status(address, authkey)['processes'], {})
+        finally:
+            if proc:
+                CT.shutdown(*CT.tasks_server_readinfo(info)[:2])
+                TU.proc_join(proc)
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def test_daemon_twice(self):
         with tempfile.NamedTemporaryFile(prefix='info_', delete=False) as t:
             info = t.name
