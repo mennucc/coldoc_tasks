@@ -182,31 +182,40 @@ def __socket_server(socket_, access_pair, rets, id_):
         logger.debug('Socket server id %s listening', id_)
         while True:
             conn, addr = s.accept()
-            with conn:
-                logger.debug('Socket server id %s connected by %r', id_, addr)
-                if auth:
-                    conn.sendall(b'#AUTH')
-                    auth_ = conn.recv(8)
-                    if auth_ != auth:
-                        conn.sendall(b'#WRNG')
+            # a client that leaves (e.g. after a timeout of `wait`), is silent,
+            # or has a wrong auth must not end this loop: the result would be lost
+            try:
+                with conn:
+                    conn.settimeout(60)
+                    logger.debug('Socket server id %s connected by %r', id_, addr)
+                    if auth:
+                        conn.sendall(b'#AUTH')
+                        auth_ = __recv_exact(conn, 8)
+                        if auth_ != auth:
+                            logger.warning('Socket server id %s: wrong auth', id_)
+                            conn.sendall(b'#WRNG')
+                            continue
+                    conn.sendall(b'#HELO')
+                    a = __recv_exact(conn, 5)
+                    logger.debug('Socket server id %s message is %r', id_, a)
+                    if a == b'#SEND':
+                        l = len(rets)
+                        conn.sendall(struct.pack('<Q', l))
+                        conn.sendall(rets)
+                        sent = True
+                    elif a == b'#SENT':
+                        conn.sendall(struct.pack('<B', int(sent)))
+                    elif a == b'#QUIT':
+                        logger.debug('Exiting id %s socket loop', id_)
+                        conn.sendall(b'#GONE')
+                        logger.debug('Socket server id %s exiting', id_)
                         break
-                conn.sendall(b'#HELO')
-                a = conn.recv(5)
-                logger.debug('Socket server id %s message is %r', id_, a)
-                if a == b'#SEND':
-                    l = len(rets)
-                    conn.sendall(struct.pack('<Q', l))
-                    conn.sendall(rets)
-                    sent = True
-                elif a == b'#SENT':
-                    conn.sendall(struct.pack('<B', int(sent)))
-                elif a == b'#QUIT':
-                    logger.debug('Exiting id %s socket loop', id_)
-                    conn.sendall(b'#GONE')
-                    logger.debug('Socket server id %s exiting', id_)
-                    break
-                logger.debug('Socket server id %s ACK', id_)
-                conn.sendall(b'#ACK ')
+                    logger.debug('Socket server id %s ACK', id_)
+                    conn.sendall(b'#ACK ')
+            except (OSError, RuntimeError) as E:
+                # OSError includes socket.timeout and BrokenPipeError;
+                # RuntimeError is raised by __recv_exact when the client closes
+                logger.warning('Socket server id %s: connection failed: %r', id_, E)
 
 
 
@@ -702,10 +711,18 @@ def run_server(address, authkey, infofile, **kwargs):
                         logger.critical('The result of process %s was never recovered', id_)
                     __send_message(b'#QUIT', F)
                     proc_join(proc)
+                    return True
                 except  Exception as E:
                     logger.exception('Unexpected exception from id_ %r : %r', id_, E)
+                    # the job cannot be told to quit (e.g. it is still running):
+                    # its result is discarded, stop it, or it would wait forever
+                    # for a `#QUIT`, and keep the server from exiting
+                    if hasattr(proc, 'terminate'):
+                        proc.terminate()
+                        proc_join(proc)
             else:
                 logger.error('No process by id %r', id_)
+            return False
         #
         def initializer():
             a = set(copy.deepcopy(manager._registry))
@@ -769,11 +786,16 @@ def run_server(address, authkey, infofile, **kwargs):
     try:
         logger.info('Shutting down')
         kwargs['processes'] = processes
+        all_joined = True
         for id_  in list(processes.keys()):
-            join__(id_, 1)
+            all_joined = join__(id_, 1) and all_joined
         kwargs.pop('processes', None)
         for pool in pools.values():
-            pool.close()
+            if all_joined:
+                pool.close()
+            else:
+                # a worker may wait forever for the `#QUIT` of a job
+                pool.terminate()
         for pool in pools.values():
             pool.join()
         if run_with_subprocess:

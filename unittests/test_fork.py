@@ -189,6 +189,39 @@ class TestForkColDoc(Base,unittest.TestCase):
             r = f.wait(timeout=1.)
 
 
+    def _job_socket(self, f):
+        " the socket and auth of the job `f`, as the client gets them "
+        manager = coldoc_tasks.coldoc_tasks.get_manager(self.address, self.authkey)
+        return manager.get_wait_socket__(f.task_id)._getvalue()
+
+    def test_job_socket_survives_bad_clients(self):
+        " a client that leaves, or has a wrong auth, does not kill the result server of a job (BUGS26 T3) "
+        import socket
+        f = self.fork_class()
+        f.run(fakesum, 1, 2, 3)
+        F, auth = self._job_socket(f)
+        # wait until the job is done and its socket server is accepting
+        for j in range(100):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.connect(F)
+                s.settimeout(0.2)
+                try:
+                    if s.recv(5):
+                        break
+                except socket.timeout:
+                    pass
+        # a client that connects and leaves at once
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.connect(F)
+        # a client with a wrong auth
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.connect(F)
+            s.settimeout(5)
+            self.assertEqual(s.recv(5), b'#AUTH')
+            s.sendall(b'x' * 8)
+            self.assertEqual(s.recv(5), b'#WRNG')
+        self.assertEqual(f.wait(timeout=10), 6)
+
     def test_direct_run_cmd(self):
         manager = coldoc_tasks.coldoc_tasks.get_manager(self.address, self.authkey)
         id_ = coldoc_tasks.coldoc_tasks.run_cmd(manager, str, (344,), {})
