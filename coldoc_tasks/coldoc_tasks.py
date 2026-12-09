@@ -264,7 +264,7 @@ def __send_message(m, F, timeout=None):
             l = struct.unpack('<B', l)[0]
             ret = bool(l)
         logger.debug('Send message asking for 5 bytes (closure code)')
-        a = s.recv(5)
+        a = __recv_exact(s, 5)
         logger.debug('Send message closing with %r', a)
         if a not in ( b'#ACK ', b'#GONE' ):
             logger.warning('Unexpected response %r', a)
