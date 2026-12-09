@@ -83,6 +83,24 @@ class TestDaemon(unittest.TestCase):
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_cli_exit_code(self):
+        " the console script `coldoc_tasks_cli` (`sys.exit(main())`): 0 on success, 1 on failure (BUGS26 T21) "
+        import coldoc_tasks.coldoc_tasks_cli as CLI
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        info = os.path.join(tmpdir, 'info')
+        proc = None
+        try:
+            self.assertEqual(CLI.main(['coldoc_tasks_cli', 'coldoc', 'ping', info]), 1)
+            self.assertEqual(CLI.main(['coldoc_tasks_cli']), 1)
+            proc, info_ = CT.tasks_daemon_autostart(infofile=info, logfile=True)
+            self.assertTrue(proc, proc)
+            self.assertEqual(CLI.main(['coldoc_tasks_cli', 'coldoc', 'ping', info]), 0)
+        finally:
+            if proc:
+                CT.shutdown(*CT.tasks_server_readinfo(info)[:2])
+                TU.proc_join(proc)
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def test_result_expiry(self):
         " a result never collected is discarded, and its job forgotten (BUGS26 T10) "
         tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')

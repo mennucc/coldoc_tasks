@@ -13,7 +13,12 @@ if __name__ == '__main__':
 
 import coldoc_tasks.coldoc_tasks, coldoc_tasks.celery_tasks
 
-def main(argv = sys.argv):
+def main(argv = None):
+    """ returns the exit code: 0 on success, 1 on failure
+    (the console script `coldoc_tasks_cli` does `sys.exit(main())`) """
+    return 0 if _main(sys.argv if argv is None else argv) else 1
+
+def _main(argv):
     e = 'Please provide a command family, either `coldoc` or `celery`\n'
     if len( argv) <= 1:
         sys.stderr.write(e)
@@ -28,5 +33,4 @@ def main(argv = sys.argv):
 
 
 if __name__ == '__main__':
-    ret = main(sys.argv)
-    sys.exit( 0 if ret else 1)
+    sys.exit(main(sys.argv))
