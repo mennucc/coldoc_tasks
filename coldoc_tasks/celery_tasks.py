@@ -120,9 +120,17 @@ def celery_server_check(celeryconfig_, timeout=0.1):
     """Return True if workers defined by the config respond to a ping within `timeout`."""
     if not celery:
         return False
-    app = get_client(celeryconfig_)
-    i = app.control.inspect(timeout=timeout)
-    if not i.ping():
+    # it must not raise: `choose_best_fork_class` relies on it to fall back
+    # to another backend when Celery cannot be used
+    try:
+        app = get_client(celeryconfig_)
+        if app is None:
+            return False
+        i = app.control.inspect(timeout=timeout)
+        if not i.ping():
+            return False
+    except Exception as E:
+        logger.warning('Celery server cannot be contacted: %r', E)
         return False
     return True
 

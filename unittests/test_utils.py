@@ -184,6 +184,36 @@ class TestProcJoin(unittest.TestCase):
         # Should have logged a warning about not knowing the process id
         self.assertTrue(any("Don't know the true process id" in msg for msg in cm.output))
 
+try:
+    import celery
+except ImportError:
+    celery = None
+
+@unittest.skipIf(celery is None, "must install the `celery` library for this test")
+class TestChooseFallback(unittest.TestCase):
+    " if Celery cannot be used, choose_best_fork_class falls back (BUGS26 T18) "
+
+    def test_missing_celeryconfig(self):
+        import coldoc_tasks.celery_tasks as C
+        cfg = '/nonexistent/celeryconfig.py'
+        self.assertFalse(C.ping(cfg))
+        fc = TU.choose_best_fork_class(celeryconfig=cfg, preferences=('celery', 'simple'))
+        self.assertEqual(fc().fork_type, 'simple')
+
+    def test_broker_down(self):
+        import coldoc_tasks.celery_tasks as C
+        with tempfile.TemporaryDirectory(prefix='test_utils_') as d:
+            cfg = osjoin(d, 'celeryconfig.py')
+            with open(osjoin(sourcedir, 'etc', 'celeryconfig.py')) as f:
+                code = f.read()
+            # a port where nobody listens
+            code = code.replace('localhost:6379', '127.0.0.1:1')
+            with open(cfg, 'w') as f:
+                f.write(code)
+            self.assertFalse(C.ping(cfg))
+            fc = TU.choose_best_fork_class(celeryconfig=cfg, preferences=('celery', 'simple'))
+            self.assertEqual(fc().fork_type, 'simple')
+
 if __name__ == '__main__':
     #
     unittest.main()
