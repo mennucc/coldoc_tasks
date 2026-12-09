@@ -265,6 +265,10 @@ The command to start the server has synopsis
 getting this to work properly requires that `PYTHONPATH`
 be set to the root of the Django code.
 
+Another way to start the server in django is
+
+    manage.py coldoc_tasks --coldoc-site-root SITE --subcmd start
+
 autostarting
 ------------
 
@@ -360,4 +364,6 @@ The principal author has used the Python code editor "wing" by
 [Wingware](http://wingware.com/)
 to develop this project.
 
-[Claude Code](https://claude.ai/claude-code) by [Anthropic](https://www.anthropic.com/) was used to debug and enhance this package.
+[Claude Code](https://claude.ai/claude-code) by
+[Anthropic](https://www.anthropic.com/) and Codex (OpenAI) was used
+to debug and enhance this package.
