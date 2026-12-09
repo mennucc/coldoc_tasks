@@ -3,12 +3,12 @@
 __doc__ = """
 
   start infofile [socket] [authkey]
-  
+
       start server
-      
+
       socket is the file for the socket;
        (if missing, a temporary one will be generated)
-       
+
        authkey is a password for the server
        (if missing, a random one will be generated)
 
@@ -50,7 +50,7 @@ __doc__ = """
 
   ping infofile
   django_ping
-  
+
       ping server
 
   pid infofile
@@ -102,7 +102,7 @@ if __name__ == '__main__':
     a = os.path.dirname(a)
     if a not in sys.path:
         sys.path.insert(0,a)
-    
+
 
 from coldoc_tasks.simple_tasks import fork_class_base
 from coldoc_tasks.task_utils import _normalize_pythonpath, mychmod, proc_join, format_exception, is_socket_in_use
@@ -335,7 +335,7 @@ class fork_class(fork_class_base):
         # Restore the object's state
         self.__dict__.update(state)
         # Recreate the lock
-        self.__thread_lock = threading.Lock()    
+        self.__thread_lock = threading.Lock()
     #
     @staticmethod
     def can_fork():
@@ -472,7 +472,7 @@ def _fork_mp_wrapper(*args, **kwargs):
     id_, pipe, socket_, access_pair_, cmd, k , v, l = args
     multiprocessing.log_to_stderr(level=l)
     #
-    logger = multiprocessing.get_logger() 
+    logger = multiprocessing.get_logger()
     logger.info('Start id %s cmd %r %r %r ', id_, cmd, k, v)
     try:
         ret = (0, cmd(*k, **v), None)
@@ -863,7 +863,7 @@ def __tasks_server_start_nolock(infofile, address=None, authkey=None, tempdir=No
         if k not in kwargs:
             logger.warning(' %r unused in infofile %r ', k, infofile)
             kwargs[k] = other[k]
-    #    
+    #
     tasks_server_writeinfo(infofile, address, authkey, **kwargs )
     #
     ret = False
@@ -1076,15 +1076,15 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
     if there is, return (PID, infofile),      if not, start it (as a subprocess), and return(`proc`, `infofile`)
     (where `proc` is either a `subprocess.Popen` or `multiprocessing.Process` instance),
     in case of exception, the wrapper `tasks_daemon_autostart` returns (`False`, exception)
-   
-    Arguments notes: 
+
+    Arguments notes:
         `address` is the socket (if `None`, it will be read from `infofile`, that must exist);
        if `authkey` is `None`, generate a random one;
        if `logfile` is `True`, will create a temporary files to store logs;
        if `force` is True, and the server cannot be contacted, remove lock and socket;
        `pythonpath` may be a string, in the format of PYTHONPATH, or a list:
         it  will be added to sys.path.
-       
+
     The env variable 'COLDOC_TASKS_AUTOSTART_OPTIONS' may be used to tune this functions,
     it accepts a comma-separated list of keywords from `nocheck`, `noautostart`, `force` .
     The argument `opt` overrides that env variable. The argument `force`, if set, ignores the previous two.
@@ -1182,7 +1182,7 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
             else:
                 args += ['start_with', infofile]
             env = dict(os.environ)
-            # avoid looping 
+            # avoid looping
             env.pop('COLDOC_TASKS_AUTOSTART',None)
             #
             if pythonpath:
