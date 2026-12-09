@@ -113,11 +113,13 @@ class Base(object):
         for j in range(1,N):
             with self.subTest(j=j):
                 r = None
-                r = ff[j].wait(timeout = 0.3)
+                # job 1 starts `D` nested jobs, then sleeps 0.2 s: the timeout must
+                # leave room for the starts, on a loaded machine too (BUGS26 T8)
+                r = ff[j].wait(timeout = 5)
                 self.assertEqual(r , 'happy')
         with self.subTest(j=0):
             with self.assertRaises(ValueError):
-                r = ff[0].wait(timeout = 0.3)
+                r = ff[0].wait(timeout = 5)
 
 
 class TestForkSimple(Base,unittest.TestCase):
