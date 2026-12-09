@@ -9,6 +9,11 @@ def fakesum(a, b, c):
 def fakediv(a, b):
     return a / b
 
+
+def fakesum_sleep(a, b, c, sleep=1.0):
+    time.sleep(sleep)
+    return a + b + c
+
 def wait_for_file(path, timeout=5.0, poll_interval=0.05):
     deadline = time.time() + timeout
     while time.time() < deadline:

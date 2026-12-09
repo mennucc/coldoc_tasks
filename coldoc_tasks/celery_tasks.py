@@ -252,6 +252,8 @@ class fork_class(fork_class_base):
             except celery.exceptions.TaskRevokedError as E:
                 raise ColdocTasksProcessLookupError('Process {!r} terminated : {!r}'.format(self.__cmd_name, E))
             except celery.exceptions.TimeoutError as E:
+                # the result was not read: a later `wait` may get it
+                self.already_wait = False
                 raise ColdocTasksTimeoutError('For cmd {!r}'.format(self.__cmd_name))
         if self.__ret[0] :
             self.traceback_ = self.__ret[2]

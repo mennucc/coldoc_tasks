@@ -189,6 +189,14 @@ class TestForkColDoc(Base,unittest.TestCase):
             r = f.wait(timeout=1.)
 
 
+    def test_wait_again_after_timeout(self):
+        " after a timeout of `wait`, a later `wait` gets the result (BUGS26 T11) "
+        f = self.fork_class()
+        f.run(fakesum_sleep, 1, 2, 3, sleep=1.5)
+        with self.assertRaises(ColdocTasksTimeoutError):
+            f.wait(timeout=0.3)
+        self.assertEqual(f.wait(timeout=10), 6)
+
     def _job_socket(self, f):
         " the socket and auth of the job `f`, as the client gets them "
         manager = coldoc_tasks.coldoc_tasks.get_manager(self.address, self.authkey)
@@ -268,6 +276,8 @@ class TestForkCelery(Base,unittest.TestCase):
         f.run(time.sleep, 3)
         with self.assertRaises(ColdocTasksTimeoutError):
             r = f.wait(timeout=1.)
+
+    test_wait_again_after_timeout = TestForkColDoc.test_wait_again_after_timeout
 
 
 if __name__ == '__main__':

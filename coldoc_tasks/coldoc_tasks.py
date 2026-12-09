@@ -393,6 +393,8 @@ class fork_class(fork_class_base):
                 if self.__ret is not None:
                     self.__manager.join__(self.__cmd_id, timeout)
             except socket.timeout as E:
+                # the result was not read: a later `wait` may get it
+                self.already_wait = False
                 raise ColdocTasksTimeoutError('timeout on {!r} : {!r}'.format(self.__cmd_id, E))
             except Exception as E:
                 raise RuntimeError('Process {!r} exception on wait : {!r}'.format(self.__cmd_name, E))
