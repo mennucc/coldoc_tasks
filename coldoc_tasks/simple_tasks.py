@@ -109,23 +109,36 @@ class fork_class(fork_class_base):
                 pickle.dump((2,None), _tempfile)
             self.__other_pid = os.fork()
             if self.__other_pid == 0:
-                self.__other_pid = os.getpid()
-                logger.debug('class_fork.run , inside forked  newpid %r now starting %r , file %r .',
-                             self.__other_pid, self.__cmd, self.tempfile_name)
+                # the child: whatever happens, it must end here, with `os._exit`;
+                # if an exception left `run`, the child would go on running
+                # the code of the caller (e.g. a copy of a web server process)
                 try:
-                    ret = cmd(*k, **v)
-                    ret = (0,ret, None)
-                except Exception as e:
-                    #logger.exception('class_fork.run , insider forked pid %r, cmd %r got exception as follows :', os.getpid(), self.__cmd)
-                    ret = (1, e, format_exception(e))
-                with open(self.tempfile_name,'wb') as f:
-                    pickle.dump(ret, f)
-                # avoid deleting the file
-                # self.tempfile_name = None
-                # (altough __del__ is not called)
-                os._exit(0)
-                # or maybe
-                # sys.exit(0)
+                    self.__other_pid = os.getpid()
+                    logger.debug('class_fork.run , inside forked  newpid %r now starting %r , file %r .',
+                                 self.__other_pid, self.__cmd, self.tempfile_name)
+                    try:
+                        ret = cmd(*k, **v)
+                        ret = (0,ret, None)
+                    except Exception as e:
+                        ret = (1, e, format_exception(e))
+                    except BaseException as e:
+                        # e.g. SystemExit: it must not end the caller when re-raised by `wait`
+                        ret = (1, RuntimeError('Job raised {!r}'.format(e)), format_exception(e))
+                    try:
+                        data = pickle.dumps(ret)
+                    except Exception as e:
+                        E = RuntimeError('Cannot pickle the result {!r} of the job: {!r}'.format(ret[1], e))
+                        data = pickle.dumps((1, E, format_exception(e)))
+                    with open(self.tempfile_name,'wb') as f:
+                        f.write(data)
+                except BaseException as e:
+                    try:
+                        logger.critical('class_fork.run , in forked pid %r: %r', os.getpid(), e)
+                    except BaseException:
+                        pass
+                finally:
+                    # do not delete the file (__del__ is not called)
+                    os._exit(0)
             else:
                 logger.debug('class_fork.run , forked oldpid %r to newpid %r to start %r file %r .',
                                self.__my_pid, self.__other_pid, self.__cmd, self.tempfile_name)

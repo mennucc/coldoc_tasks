@@ -125,6 +125,36 @@ class Base(object):
 class TestForkSimple(Base,unittest.TestCase):
     fork_class =  coldoc_tasks.simple_tasks.fork_class
 
+    def _check_child_stays_in_job(self, job):
+        " the forked child must end inside `run`, never go on running the code of the caller "
+        tmpdir = tempfile.mkdtemp(prefix='test_fork_')
+        marker = osjoin(tmpdir, 'escaped')
+        me = os.getpid()
+        try:
+            f = self.fork_class()
+            try:
+                f.run(job)
+            finally:
+                if os.getpid() != me:
+                    # we are the child, out of `run`: record it, and stop here
+                    with open(marker, 'w') as m:
+                        m.write('escaped\n')
+                    os._exit(0)
+            with self.assertRaises(Exception) as cm:
+                f.wait()
+            self.assertIsInstance(cm.exception, RuntimeError)
+            self.assertFalse(os.path.exists(marker), 'the child went on running the code of the caller')
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_child_unpicklable_result(self):
+        " BUGS26 T16 "
+        self._check_child_stays_in_job(fake_unpicklable)
+
+    def test_child_system_exit(self):
+        " BUGS26 T16 "
+        self._check_child_stays_in_job(fake_exit)
+
 #class TestForkSimple_nofork(TestForkBase,unittest.TestCase):
 #    fork_class =  functools.partial(coldoc_tasks.simple_tasks.fork_class, use_fork=False)
 
@@ -196,6 +226,20 @@ class TestForkColDoc(Base,unittest.TestCase):
         with self.assertRaises(ColdocTasksTimeoutError):
             f.wait(timeout=0.3)
         self.assertEqual(f.wait(timeout=10), 6)
+
+    def test_unpicklable_result(self):
+        " a result that cannot be pickled gives an error, not a hang (BUGS26 T16) "
+        f = self.fork_class()
+        f.run(fake_unpicklable)
+        with self.assertRaises(RuntimeError):
+            f.wait(timeout=10)
+
+    def test_system_exit(self):
+        " a job that raises SystemExit gives an error (BUGS26 T16) "
+        f = self.fork_class()
+        f.run(fake_exit)
+        with self.assertRaises(RuntimeError):
+            f.wait(timeout=10)
 
     def _job_socket(self, f):
         " the socket and auth of the job `f`, as the client gets them "
