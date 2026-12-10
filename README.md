@@ -142,8 +142,8 @@ There are four implementations of fork classes:
 - `nofork` does not fork
 
 An additional `multiproc` implementation exists for development experiments (see
-`coldoc_tasks/multiproc_tasks.py`), though it is not part of the published
-package.
+`coldoc_tasks/multiproc_tasks.py`): it is shipped with the package, but it is
+experimental and not chosen by `choose_best_fork_class`.
 
 The above name can be retrieved also from `fork_class.fork_type`.
 

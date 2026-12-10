@@ -6,6 +6,7 @@ import sys, os, signal, tempfile, pickle, logging, functools, multiprocessing, t
 
 import coldoc_tasks.simple_tasks, coldoc_tasks.task_utils
 from .task_utils import format_exception
+from .exceptions import ColdocTasksTimeoutError
 
 import logging
 logger = logging.getLogger(__name__)
@@ -23,8 +24,10 @@ def _wrapper(cmd, k, v, t):
 class fork_class(coldoc_tasks.simple_tasks.fork_class_base):
     "class that runs a job in a multiprocessing subprocess, and returns results or raises exception"
     fork_type = 'multiproc'
-    def __init__(self, use_fork = True):
+    def __init__(self, use_fork = True, timeout=None, queue=None):
+        """ same arguments as the other classes; `queue` is ignored """
         super().__init__(use_fork = use_fork)
+        self.__timeout = timeout
         self.tempfile_name = None
         self.__proc = None
         self.__my_pid    = os.getpid()
@@ -77,12 +80,13 @@ class fork_class(coldoc_tasks.simple_tasks.fork_class_base):
         self.already_run = True
     def wait(self, timeout=None, raise_exception=True):
         assert self.already_run is True
+        timeout = self.__timeout if timeout is None else timeout
         if self.use_fork_ and not self.already_wait:
             self.__proc.join(timeout)
             s = self.__proc.exitcode
             if s is None:
                 # timeout on join
-                raise coldoc_tasks.task_utils.TimeoutError('For cmd %r job %r ', self.__cmd, self.__proc)
+                raise ColdocTasksTimeoutError('For cmd {!r} job {!r}'.format(self.__cmd, self.__proc))
             self.already_wait = True
             a = []
             if s < 0:
@@ -102,15 +106,13 @@ class fork_class(coldoc_tasks.simple_tasks.fork_class_base):
                     a.append(m)
                     logger.warning(m)
             #
-            self.__del()
-            #
             if self.__ret[0] == 2:
                     a.append('Child did not terminate correctly (but no signal was detected), unknown exit status. ')
                     self.__ret = (2 , RuntimeError(' '.join(a)), None)
             #
             self.__del()
             #
-            if len(a)>1:
+            if a:
                 logger.error(' '.join(a))
         if self.__ret[0] :
             self.traceback_ = self.__ret[2]
