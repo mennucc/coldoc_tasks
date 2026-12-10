@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
 
     steps:
     - uses: actions/checkout@v3
@@ -35,6 +35,10 @@ jobs:
       run: |
         git submodule init
         git submodule update
+    - name: Build and install the package
+      run: |
+        python -m pip install --no-deps .
+        python -c "import coldoc_tasks.coldoc_tasks, coldoc_tasks.wrap_lockfile"
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
