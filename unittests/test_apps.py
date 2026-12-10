@@ -66,5 +66,54 @@ class TestAutostart(unittest.TestCase):
                 A.autostart(sett)
 
 
+
+@unittest.skipIf(django is None, "must install `django` for this test")
+class TestManagementCommand(unittest.TestCase):
+    " failures of `manage.py coldoc_tasks --subcmd ...` raise CommandError: exit code 1 (BUGS26 T22) "
+
+    def setUp(self):
+        import tempfile
+        from django.core.management.base import CommandError
+        import coldoc_tasks.management.commands.coldoc_tasks as MC
+        self.MC, self.CommandError = MC, CommandError
+        self.tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        self.info = osjoin(self.tmpdir, 'info')
+        # an infofile of a server that is not running
+        CT.tasks_server_writeinfo(self.info, osjoin(self.tmpdir, 'nosock'), b'12345678')
+        self.old_opt = os.environ.get('COLDOC_TASKS_AUTOSTART_OPTIONS')
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+        if self.old_opt is None:
+            os.environ.pop('COLDOC_TASKS_AUTOSTART_OPTIONS', None)
+        else:
+            os.environ['COLDOC_TASKS_AUTOSTART_OPTIONS'] = self.old_opt
+
+    def _run(self, subcmd, **sett):
+        sett = types.SimpleNamespace(**sett)
+        with mock.patch.object(self.MC, 'settings', sett):
+            return self.MC.Command().run(subcmd=subcmd)
+
+    def test_failures(self):
+        for subcmd, sett in (('ping', {'COLDOC_TASKS_INFOFILE': self.info}),
+                             ('status', {'COLDOC_TASKS_INFOFILE': self.info}),
+                             ('nonsense', {'COLDOC_TASKS_INFOFILE': self.info}),
+                             ('ping', {}),
+                             ('ping', {'COLDOC_TASKS_INFOFILE': osjoin(self.tmpdir, 'missing')}),
+                             ):
+            with self.subTest(subcmd=subcmd, sett=sett):
+                with self.assertRaises(self.CommandError):
+                    self._run(subcmd, **sett)
+        with mock.patch.object(self.MC, 'tasks_daemon_django_autostart',
+                               return_value=(False, RuntimeError('no'))):
+            with self.assertRaises(self.CommandError):
+                self._run('autostart')
+
+    def test_success(self):
+        with mock.patch.object(self.MC, 'ping', return_value=True):
+            self.assertIn('True', self._run('ping', COLDOC_TASKS_INFOFILE=self.info))
+
+
 if __name__ == '__main__':
     unittest.main()

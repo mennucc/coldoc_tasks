@@ -2,7 +2,7 @@
 import sys, os, logging
 
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import autoreload
 from django.conf import settings
 
@@ -43,8 +43,17 @@ class Command(BaseCommand):
         super(Command, self).__init__(*args, **kwargs)
         self.sig_manager = None
 
+    # when the result of a subcommand means success
+    _success = {
+        'ping': lambda a: a is True,
+        'test': lambda a: a == 0,
+        'status': lambda a: a is not None,
+        'shutdown': lambda a: a is not None,
+    }
+
     def run(self, *args, **options):
-        # the return value of this function must be a string
+        # the return value of this function must be a string;
+        # a failure raises CommandError, so that the exit code is not 0
         subcmd = options.get('subcmd')
         log_std = options.get('log_std', False)
         is_dev = options.get('dev', False)
@@ -67,12 +76,12 @@ class Command(BaseCommand):
                 return 'Server is running: ' + repr(proc)
             else:
                 logger.error('Server autostart failed')
-                return 'Server autostart failed!!'
+                raise CommandError('Server autostart failed: ' + repr(info))
         #
         info = getattr(settings, 'COLDOC_TASKS_INFOFILE', False)
         if not info:
             logger.critical('`settings` file misconfigured, `COLDOC_TASKS_INFOFILE` is not defined')
-            return
+            raise CommandError('`settings` file misconfigured, `COLDOC_TASKS_INFOFILE` is not defined')
         #
         if subcmd == 'start':
             ret = tasks_django_server_start(settings)
@@ -80,19 +89,20 @@ class Command(BaseCommand):
         #
         if not os.path.isfile( info):
             logger.critical('`COLDOC_TASKS_INFOFILE` does not exist %r', info)
-            return
+            raise CommandError('`COLDOC_TASKS_INFOFILE` does not exist {!r}'.format(info))
         address, authkey = tasks_server_readinfo(info)[:2]
         #
         if subcmd == 'stop':
             subcmd = 'shutdown'
         #
-        if subcmd in ('ping', 'test', 'status', 'shutdown'):
+        if subcmd in self._success:
             s = globals()[subcmd]
             a = s(address, authkey)
-            #print(a)
+            if not self._success[subcmd](a):
+                raise CommandError('Command {} failed, returned: {!r}'.format(subcmd, a))
             return 'Command returned: ' +  repr(a)
-        
-        return 'Unknown sub command: ' + repr(subcmd)
+
+        raise CommandError('Unknown sub command: ' + repr(subcmd))
 
 
     def handle(self, *args, **options):
