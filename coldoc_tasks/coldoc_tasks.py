@@ -121,16 +121,16 @@ __all__ = ('get_manager', 'run_server', 'ping', 'server_pid', 'status', 'shutdow
 
 
 class RandGen():
+    """ random bytes and strings: from `os.urandom` (cryptographically secure:
+    they are used as authentication keys); with a `seed`, reproducible (not secure) """
     def __init__(self, seed=None):
         if seed is None:
-            try:
-                seed = os.urandom(8)
-            except Exception as E:
-                logger.error('When `os.urandom(8)` : %r', E)
-                seed =time.time()
+            self.randomsource = random.SystemRandom()
+            self._rand_bytes = os.urandom
+            return
         #
         self.randomsource = randomsource = random.Random(seed)
-        if  hasattr(randomsource,'RandGen'):
+        if  hasattr(randomsource,'randbytes'):
             self._rand_bytes = randomsource.randbytes
         else: #older Python
             self._rand_bytes = lambda n: self.randomsource.getrandbits(n * 8).to_bytes(n, 'little')
@@ -580,7 +580,7 @@ def run_server(address, authkey, infofile, **kwargs):
     pools = {}
     # default pool
     pools[True] = default_pool = multiprocessing.pool.Pool()
-    processes = kwargs.get('processses', {})
+    processes = kwargs.get('processes', {})
     try:
         if with_django:
             os.environ.pop('COLDOC_TASKS_AUTOSTART', None)
@@ -731,7 +731,9 @@ def run_server(address, authkey, infofile, **kwargs):
 
         def status__():
             serialized = {}
-            for proc_id, entry in processes.items():
+            with processes_thread_lock:
+                items = list(processes.items())
+            for proc_id, entry in items:
                 try:
                     serialized[proc_id] = _describe_process_entry(entry)
                 except Exception as exc:
@@ -790,9 +792,9 @@ def run_server(address, authkey, infofile, **kwargs):
         init_ = initializer()
         if auto_test_at_start:
             if set(actions).difference(init_):
-                raise RuntimeError('Actions missing in server', set(actions).difference(a))
+                raise RuntimeError('Actions missing in server', set(actions).difference(init_))
             if set(init_).difference(actions):
-                raise RuntimeError('Actions missing in client', set(a).difference(actions))
+                raise RuntimeError('Actions missing in client', set(init_).difference(actions))
         # self test
         if auto_test_at_start:
             i = run_cmd__(str,(2,),{})

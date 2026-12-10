@@ -119,6 +119,30 @@ class TestDaemon(unittest.TestCase):
             srv.close()
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_randgen(self):
+        " keys and ids come from os.urandom; with a seed, reproducible (BUGS26 T12) "
+        import random
+        g = CT.RandGen()
+        self.assertIsInstance(g.randomsource, random.SystemRandom)
+        self.assertEqual(len(g.rand_bytes(8)), 8)
+        self.assertEqual(len(g.rand_string(12)), 12)
+        self.assertNotEqual(g.rand_bytes(16), g.rand_bytes(16))
+        self.assertEqual(CT.RandGen(b'seed').rand_bytes(8), CT.RandGen(b'seed').rand_bytes(8))
+
+    def test_run_server_actions_mismatch(self):
+        " a mismatch between `actions` and the server is a RuntimeError, not a NameError (BUGS26 T12) "
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        old_actions, old_logger = CT.actions, CT.logger
+        try:
+            CT.actions = old_actions + ('nonexistent__',)
+            ret = CT.run_server(os.path.join(tmpdir, 'sock'), b'12345678', None, tempdir=tmpdir)
+        finally:
+            CT.actions, CT.logger = old_actions, old_logger
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        self.assertFalse(ret['return_code'])
+        self.assertTrue(ret['runtime_exception'].startswith('RuntimeError'), ret['runtime_exception'])
+        self.assertIn('nonexistent__', ret['runtime_exception'])
+
     def test_cli_exit_code(self):
         " the console script `coldoc_tasks_cli` (`sys.exit(main())`): 0 on success, 1 on failure (BUGS26 T21) "
         import coldoc_tasks.coldoc_tasks_cli as CLI
