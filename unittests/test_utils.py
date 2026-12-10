@@ -112,6 +112,35 @@ class TestProcJoin(unittest.TestCase):
             except RuntimeError:
                 pass
 
+    def test_proc_join_not_a_child(self):
+        " proc_join(pid) of a process that is not a child: no ChildProcessError (BUGS26 T17) "
+        import subprocess
+        # the shell exits at once: `sleep` is an orphan, not our child
+        out = subprocess.run(['sh', '-c', 'sleep 0.6 >/dev/null 2>&1 & echo $!'],
+                             capture_output=True, text=True, check=True).stdout
+        pid = int(out.strip())
+        t = time.time()
+        TU.proc_join(pid)
+        self.assertLess(time.time() - t, 2.4)
+
+    def test_is_socket_in_use(self):
+        " a stale socket is not in use, a listening one is (BUGS26 T17) "
+        import socket, shutil
+        d = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        try:
+            path = os.path.join(d, 'sock')
+            self.assertEqual(TU.is_socket_in_use(path), (False, None))
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.bind(path)
+            s.listen(1)
+            self.assertTrue(TU.is_socket_in_use(path)[0])
+            s.close()
+            # the file stays: a stale socket
+            self.assertTrue(os.path.exists(path))
+            self.assertFalse(TU.is_socket_in_use(path)[0])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_proc_join_with_process(self):
         """Test proc_join with a multiprocessing.Process object"""
         proc = multiprocessing.Process(target=_dummy_func_sleep_short)

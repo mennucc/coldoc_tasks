@@ -1,5 +1,5 @@
 import sys, os, time, pickle, functools, base64, copy, contextlib
-import socket
+import socket, errno
 from os.path import join as osjoin
 from pathlib import Path
 
@@ -31,23 +31,41 @@ def mychmod(f, mode=default_chmod):
 
 ####
 
+def _pid_exists(pid):
+    """ True if a process with this `pid` exists (a zombie too) """
+    if psutil:
+        return psutil.pid_exists(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
 def proc_join(proc):
     " join, that is, wait for subprocess to end; to be used after `shutdown` is called, to avoid zombies"
     if isinstance(proc, bool):
         # FIXME in Celery, if the process is running, we don't know its PID
         logger.warning("Don't know the true process id, can't wait")
     elif isinstance(proc, int):
-        if psutil and not psutil.pid_exists(proc):
+        if not _pid_exists(proc):
             return
         for j in range(5):
-            #print('wait %r' % proc)
-            pid , wstatus = os.waitpid(proc, os.WNOHANG)
-            #if pid != proc:
-            #    logger.error(' pid %r  != proc %r ', pid, proc)
-            if pid == proc and ( os.WIFEXITED(wstatus) or os.WIFSIGNALED(wstatus) ):
-                 return
-            logger.info('waitpid(%r) returned pid %r status %r ; waiting more', proc, pid, wstatus)
+            try:
+                pid , wstatus = os.waitpid(proc, os.WNOHANG)
+            except ChildProcessError:
+                # not a child of this process (e.g. a server started by
+                # another process): wait for it to disappear
+                if not _pid_exists(proc):
+                    return
+                logger.info('pid %r is not a child; waiting for it to end', proc)
+            else:
+                if pid == proc and ( os.WIFEXITED(wstatus) or os.WIFSIGNALED(wstatus) ):
+                    return
+                logger.info('waitpid(%r) returned pid %r status %r ; waiting more', proc, pid, wstatus)
             time.sleep(0.5)
+        logger.warning('process %r did not end, not waiting any more', proc)
     elif hasattr(proc, 'join'):
         proc.join()
     elif hasattr(proc, 'wait'):
@@ -358,9 +376,12 @@ def format_exception(exc, *key, **val):
 ############################### socket management code
 
 
-def is_socket_in_use(socket_path, bind=True):
+def is_socket_in_use(socket_path, bind=False):
     """
-    Check if any process is using the Unix socket.
+    Check if any process is using the Unix socket, by connecting to it.
+
+    With `bind=True` it tries to bind it instead: that fails whenever the
+    path exists, whether a process listens or not (result 'maybe').
     
     Returns:
         tuple: (in_use: bool, process_info: dict|None)
@@ -383,13 +404,13 @@ def is_socket_in_use(socket_path, bind=True):
         # Socket file exists but nobody is using
         using = False
     except OSError as E:
-        print(f"Error checking socket: {E}")
-        if E.errno == 98:
+        logger.warning('Error checking socket %r: %r', socket_path, E)
+        if E.errno == errno.EADDRINUSE:
             using = 'maybe'
         else:
             using = False
     except Exception as e:
-        print(f"Unexpected error checking socket: {e}")
+        logger.warning('Unexpected error checking socket %r: %r', socket_path, e)
         return False, None
     finally:
         try:
@@ -405,7 +426,9 @@ def is_socket_in_use(socket_path, bind=True):
     if psutil:
         for proc in psutil.process_iter(['pid', 'name']):
             try:
-                for conn in proc.connections(kind='unix'):
+                # `connections` is deprecated in psutil >= 6
+                conns = getattr(proc, 'net_connections', None) or proc.connections
+                for conn in conns(kind='unix'):
                     if conn.laddr == socket_path:
                         return True, proc.info
             except (psutil.AccessDenied, psutil.NoSuchProcess):
