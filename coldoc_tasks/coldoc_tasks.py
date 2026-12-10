@@ -684,10 +684,11 @@ def run_server(address, authkey, infofile, **kwargs):
                     __send_message(b'#QUIT', F)
                     proc_join(proc)
                 except  Exception as E:
-                    r = (1, E)
+                    r = (1, E, format_exception(E))
             else:
                 logger.error('No process by id %r', id_)
-                r = (1, RuntimeError('No process by id {!r}'.format(id_)))
+                E = RuntimeError('No process by id {!r}'.format(id_))
+                r = (1, E, format_exception(E))
             return r
         #
         def terminate__(id_):

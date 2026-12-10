@@ -326,6 +326,12 @@ class TestDaemon(unittest.TestCase):
             result = result_proxy._getvalue()
             self.assertEqual(result[0], 0)
             self.assertEqual(result[1], target)
+            # an unknown id: `(1, exception, traceback)` as everywhere else (BUGS26 T4)
+            result = manager.get_result_join__(task_id)._getvalue()
+            self.assertEqual(len(result), 3)
+            self.assertEqual(result[0], 1)
+            self.assertIsInstance(result[1], RuntimeError)
+            self.assertIsInstance(result[2], list)
         else:
             fork.wait()
         #
