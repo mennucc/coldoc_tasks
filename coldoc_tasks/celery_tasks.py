@@ -402,13 +402,14 @@ def tasks_daemon_autostart(celeryconfig,
             if tempdir:
                 for j in ('TMPDIR', 'TEMP', 'TMP'):
                     env[j] = str(tempdir)
-            devnull = open(os.devnull)
-            proc = subprocess.Popen(args, stdin=devnull, stdout=logfile_,
-                                    env = env,
-                                    stderr=subprocess.STDOUT, text=True,  cwd=cwd)
-            devnull.close()
-            if logfile_ != logfile:
-                logfile_.close()
+            try:
+                proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=logfile_,
+                                        env = env,
+                                        stderr=subprocess.STDOUT, text=True,  cwd=cwd)
+            finally:
+                # also if Popen raises (e.g. `cwd` does not exist)
+                if logfile_ is not logfile:
+                    logfile_.close()
         # check it
         ok = server_wait(celeryconfig,timeout)
         if not ok:

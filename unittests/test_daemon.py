@@ -150,6 +150,60 @@ class TestDaemon(unittest.TestCase):
                              repr(RuntimeError('Actions missing in server', {'nonexistent__'})))
         self.assertNotIn('run_cmd__', multiprocessing.managers.SyncManager._registry)
 
+    def test_autostart_popen_fails_closes_files(self):
+        " if Popen raises, the log file and devnull are closed (BUGS26 T7) "
+        import gc, warnings
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        try:
+            info = os.path.join(tmpdir, 'info')
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter('always', ResourceWarning)
+                ret = CT.tasks_daemon_autostart(infofile=info, logfile=os.path.join(tmpdir, 'log'),
+                                                cwd=os.path.join(tmpdir, 'nonexistent'))
+                self.assertIs(ret[0], False)
+                self.assertIsInstance(ret[1], FileNotFoundError)
+                del ret
+                gc.collect()
+            leaks = [str(j.message) for j in w if issubclass(j.category, ResourceWarning)]
+            self.assertEqual(leaks, [])
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_fix_parameters_socket_in_tempdir(self):
+        " a socket in `tempdir + 'b'` is not in `tempdir` (BUGS26 T14) "
+        base = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        try:
+            tempdir = os.path.join(base, 'a')
+            other = os.path.join(base, 'ab')
+            os.mkdir(tempdir); os.mkdir(other)
+            for sock, same in ((os.path.join(tempdir, 'sock'), True),
+                               (os.path.join(other, 'sock'), False)):
+                r = CT._fix_parameters(None, sock, None, tempdir)
+                self.assertEqual(r[3], tempdir)
+                self.assertEqual(r[1] == sock, same, r[1])
+                self.assertEqual(os.path.dirname(r[1]), tempdir)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+    def test_pythonpath_in_infofile(self):
+        " the infofile stores `pythonpath` joined by os.pathsep (BUGS26 T14) "
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        info = os.path.join(tmpdir, 'info')
+        pp = [os.path.join(tmpdir, 'p1'), os.path.join(tmpdir, 'p2')]
+        for j in pp:
+            os.mkdir(j)
+        proc, info_ = CT.tasks_daemon_autostart(infofile=info, logfile=True, pythonpath=pp)
+        try:
+            self.assertTrue(proc)
+            address, authkey, pid, other = CT.tasks_server_readinfo(info)
+            self.assertEqual(other.get('pythonpath'), os.pathsep.join(pp))
+        finally:
+            if proc:
+                address, authkey = CT.tasks_server_readinfo(info)[:2]
+                CT.shutdown(address, authkey)
+                TU.proc_join(proc)
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def test_cli_exit_code(self):
         " the console script `coldoc_tasks_cli` (`sys.exit(main())`): 0 on success, 1 on failure (BUGS26 T21) "
         import coldoc_tasks.coldoc_tasks_cli as CLI

@@ -1112,7 +1112,9 @@ def _fix_parameters(infofile=None, sock=None, auth=None,
     ok = False
     if sock is not None:
         d = os.path.dirname(sock)
-        ok = os.path.isdir(d) and d.startswith(tempdir)
+        # the socket must be in `tempdir` (not just share a prefix with it)
+        ok = os.path.isdir(d) and \
+            os.path.commonpath([os.path.abspath(d), os.path.abspath(tempdir)]) == os.path.abspath(tempdir)
     if not ok:
         newsock = os.path.join(tempdir, 'manager_socket_'+general_rand_gen.rand_string())
         if sock:
@@ -1192,7 +1194,7 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
             except Exception as E:
                 logger.exception('While removing stale socket %r (pid %r) ', sock_, pid_)
     else:
-        sock_ = auth_ = pid_  = None,
+        sock_ = auth_ = pid_  = None
     #
     if force is None:
         force = 'force' in opt
@@ -1218,7 +1220,7 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
         p = other.get('pythonpath')
         if pythonpath is not None:
             pythonpath = _normalize_pythonpath(pythonpath)
-            other['pythonpath'] = os.path.sep.join(pythonpath)
+            other['pythonpath'] = os.pathsep.join(pythonpath)
             if p is not None:
                 p = _normalize_pythonpath(p)
                 if  p != pythonpath:
@@ -1273,13 +1275,14 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
             if tempdir:
                 for j in ('TMPDIR', 'TEMP', 'TMP'):
                     env[j] = str(tempdir)
-            devnull = open(os.devnull)
-            proc = subprocess.Popen(args, stdin=devnull, stdout=logfile_,
-                                    env = env,
-                                    stderr=subprocess.STDOUT, text=True,  cwd=cwd)
-            devnull.close()
-            if logfile_ != logfile:
-                logfile_.close()
+            try:
+                proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=logfile_,
+                                        env = env,
+                                        stderr=subprocess.STDOUT, text=True,  cwd=cwd)
+            finally:
+                # also if Popen raises (e.g. `cwd` does not exist)
+                if logfile_ is not logfile:
+                    logfile_.close()
         # check it
         ok = server_wait(address, authkey,timeout)
         if ok:
