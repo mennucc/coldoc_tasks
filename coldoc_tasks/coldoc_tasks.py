@@ -154,10 +154,14 @@ actions = ('ping__','getpid__','status__','shutdown__',
            'run_cmd__','get_result_join__','join__','get_wait_socket__',
            'terminate__')
 
+class _ClientManager(multiprocessing.managers.SyncManager):
+    """ `register` is a classmethod: on a subclass, it does not change the
+    global `SyncManager` """
+
 @functools.lru_cache(100)
 def get_manager(address, authkey):
     """Return a connected `SyncManager` registered with the RPC actions used by the task server."""
-    manager = multiprocessing.managers.SyncManager(address=address, authkey=authkey)
+    manager = _ClientManager(address=address, authkey=authkey)
     for j in actions:
         manager.register(j)
     manager.connect()
@@ -569,7 +573,10 @@ def run_server(address, authkey, infofile, **kwargs):
     s = set(kwargs.keys()).difference(['default_tempdir','tempdir','with_django','logfile','pid','return_code'])
     if s:
         logger.warning('Some kwargs were ignored: %r ', s)
-    manager = multiprocessing.managers.SyncManager(address=address, authkey=authkey)
+    # `register` is a classmethod: a new subclass for each server, so that the
+    # global `SyncManager` (and the clients in this process) are not changed
+    ServerManager = type('ServerManager', (multiprocessing.managers.SyncManager,), {})
+    manager = ServerManager(address=address, authkey=authkey)
     #
     kwargs['return_code'] = True
     # currently tje code work better without a subprocess

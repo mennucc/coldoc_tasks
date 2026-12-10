@@ -131,17 +131,24 @@ class TestDaemon(unittest.TestCase):
 
     def test_run_server_actions_mismatch(self):
         " a mismatch between `actions` and the server is a RuntimeError, not a NameError (BUGS26 T12) "
+        import multiprocessing.managers
         tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
         old_actions, old_logger = CT.actions, CT.logger
+        rets = []
         try:
             CT.actions = old_actions + ('nonexistent__',)
-            ret = CT.run_server(os.path.join(tmpdir, 'sock'), b'12345678', None, tempdir=tmpdir)
+            # twice: the first server must not change the second (nor `SyncManager`)
+            for j in range(2):
+                rets.append(CT.run_server(os.path.join(tmpdir, 'sock%d' % j), b'12345678', None,
+                                          tempdir=tmpdir))
         finally:
             CT.actions, CT.logger = old_actions, old_logger
             shutil.rmtree(tmpdir, ignore_errors=True)
-        self.assertFalse(ret['return_code'])
-        self.assertTrue(ret['runtime_exception'].startswith('RuntimeError'), ret['runtime_exception'])
-        self.assertIn('nonexistent__', ret['runtime_exception'])
+        for ret in rets:
+            self.assertFalse(ret['return_code'])
+            self.assertEqual(ret['runtime_exception'],
+                             repr(RuntimeError('Actions missing in server', {'nonexistent__'})))
+        self.assertNotIn('run_cmd__', multiprocessing.managers.SyncManager._registry)
 
     def test_cli_exit_code(self):
         " the console script `coldoc_tasks_cli` (`sys.exit(main())`): 0 on success, 1 on failure (BUGS26 T21) "
