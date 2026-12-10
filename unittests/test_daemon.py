@@ -83,6 +83,42 @@ class TestDaemon(unittest.TestCase):
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_send_message_partial_handshake(self):
+        " the client reads the 5 bytes of the handshake also when they arrive in pieces (BUGS26 T2) "
+        import socket, threading, struct
+        tmpdir = tempfile.mkdtemp(prefix='coldoc_tasks_test_')
+        F = os.path.join(tmpdir, 'sock')
+        auth = b'12345678'
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        srv.bind(F)
+        srv.listen(1)
+        def serve():
+            conn, _ = srv.accept()
+            with conn:
+                for piece in (b'#AU', b'TH'):
+                    conn.sendall(piece)
+                    time.sleep(0.2)
+                got = b''
+                while len(got) < 8:
+                    got += conn.recv(8 - len(got))
+                for piece in (b'#H', b'ELO'):
+                    conn.sendall(piece)
+                    time.sleep(0.2)
+                cmd = b''
+                while len(cmd) < 5:
+                    cmd += conn.recv(5 - len(cmd))
+                conn.sendall(struct.pack('<B', 1))
+                conn.sendall(b'#ACK ')
+        t = threading.Thread(target=serve)
+        t.start()
+        try:
+            send_message = getattr(CT, '__send_message')
+            self.assertIs(send_message(b'#SENT', (F, auth), 5), True)
+        finally:
+            t.join(10)
+            srv.close()
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
     def test_cli_exit_code(self):
         " the console script `coldoc_tasks_cli` (`sys.exit(main())`): 0 on success, 1 on failure (BUGS26 T21) "
         import coldoc_tasks.coldoc_tasks_cli as CLI

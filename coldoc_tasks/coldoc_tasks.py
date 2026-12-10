@@ -270,13 +270,13 @@ def __send_message(m, F, timeout=None):
             s.settimeout(timeout)
         s.connect(F)
         logger.debug('Send message asking for 5 bytes (HELO or AUTH)')
-        a = s.recv(5)
+        a = __recv_exact(s, 5)
         logger.debug('Send message got %r', a)
         if a == b'#AUTH':
             if auth is None:
                 raise RuntimeError('Auth is required for {!r}'.format(F))
             s.sendall(auth)
-            a = s.recv(5)
+            a = __recv_exact(s, 5)
         if a != b'#HELO':
             if auth:
                 raise RuntimeError('Wrong Auth for {!r}'.format(F))
