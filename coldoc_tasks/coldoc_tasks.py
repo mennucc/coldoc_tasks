@@ -380,7 +380,8 @@ class fork_class(fork_class_base):
     #
     def __run(self, cmd, *k, **v):
         assert self.already_run is False
-        self.__cmd_name = cmd.__name__
+        # a functools.partial has no __name__
+        self.__cmd_name = getattr(cmd, '__name__', repr(cmd))
         self.__ret = (2, RuntimeError('Process {!r} : could not read its return value'.format(self.__cmd_name)), None)
         if self.use_fork_:
             if self.__manager is None:
@@ -656,7 +657,7 @@ def run_server(address, authkey, infofile, **kwargs):
             #
             if queue is None:
                 proc = multiprocessing.Process(target=_fork_mp_wrapper, args=(id_, pipe[1], socket_, access_pair_, c, k, v, l, result_expiry))
-                proc.name = 'coldoc_task '+id_ + ' ' + repr(c.__name__)
+                proc.name = 'coldoc_task '+id_ + ' ' + repr(getattr(c, '__name__', c))
                 proc.start()
             else:
                 if queue not in pools:

@@ -85,6 +85,12 @@ class Base(object):
         self.assertTrue(subproc.exception == r)
         self.assertIsInstance(subproc.traceback, list)
 
+    def test_fork_partial(self):
+        " a callable without __name__, e.g. functools.partial (BUGS26 T19) "
+        subproc = self.fork_class()
+        subproc.run(functools.partial(fakesum, 1, 2), 4)
+        self.assertEqual(subproc.wait(), 7)
+
     def test_nofork(self):
         subproc = self.fork_class(use_fork=False)
         subproc.run(fakesum, 1, 2, 3)
@@ -283,6 +289,15 @@ class TestForkColDoc(Base,unittest.TestCase):
 
 
 class TestForkCelery(Base,unittest.TestCase):
+    #
+    def test_pickle_keeps_app(self):
+        " pickling a fork_class built with `celery_app` only does not break it (BUGS26 T19) "
+        import pickle
+        app = coldoc_tasks.celery_tasks.get_client(self.celeryconfig)
+        subproc = coldoc_tasks.celery_tasks.fork_class(celery_app=app)
+        pickle.dumps(subproc)
+        subproc.run(fakesum, 1, 2, 3)
+        self.assertEqual(subproc.wait(), 6)
     #
     @unittest.skipIf(celery is None,
                      "must install the `celery` library for this test")

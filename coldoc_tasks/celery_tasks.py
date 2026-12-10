@@ -203,8 +203,10 @@ class fork_class(fork_class_base):
         self.__timeout = timeout
     #
     def __getstate__(self):
-        self.__celery_app = None
+        # the app is not pickled; do not drop it from `self` (it may be the
+        # only way to run, if `celeryconfig` was not given)
         state = self.__dict__.copy()
+        state['_fork_class__celery_app'] = None
         state.pop('_fork_class__thread_lock', None)
         return state
     #
@@ -231,7 +233,8 @@ class fork_class(fork_class_base):
         assert self.__celery_app
         self.__celery_run_it = _get_run_it(self.__celery_app)
         #
-        self.__cmd_name = cmd.__name__
+        # a functools.partial has no __name__
+        self.__cmd_name = getattr(cmd, '__name__', repr(cmd))
         if self.use_fork_:
             self.__cmd = self.__celery_run_it.delay(cmd, k, v)
         else:
