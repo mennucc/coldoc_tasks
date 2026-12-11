@@ -963,9 +963,10 @@ def __tasks_server_start_nolock(infofile, address=None, authkey=None, tempdir=No
         other.pop('default_tempdir')
         logger.warning(' `default_tempdir` ignored in infofile %r ', infofile)
     #
-    kwargs.pop('return_code', None)
-    kwargs.pop('cleanup_exception', None)
-    kwargs.pop('runtime_exception', None)
+    # results of the previous run, also when read back from the infofile
+    for k in ('return_code', 'cleanup_exception', 'runtime_exception'):
+        kwargs.pop(k, None)
+        other.pop(k, None)
     #
     for k in other:
         if k not in kwargs:

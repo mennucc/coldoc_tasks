@@ -124,6 +124,30 @@ class TestSystemdUnit(unittest.TestCase):
             kwargs.pop(k, None)
         self.assertEqual(set(kwargs).difference(CT.run_server_known_kwargs), set())
 
+    def test_previous_run_results_not_passed_on(self):
+        # after a clean stop the infofile records `runtime_exception` (and
+        # `return_code`): at the next start they were read back and passed
+        # to run_server, that logged "Some kwargs were ignored"
+        seen = {}
+        def fake_run_server(address, authkey, infofile, **kwargs):
+            seen.update(kwargs)
+            kwargs['return_code'] = True
+            return kwargs
+        with tempfile.TemporaryDirectory(prefix='coldoc_tasks_unit_') as tmpdir:
+            info = os.path.join(tmpdir, 'info')
+            CT.tasks_server_writeinfo(info, os.path.join(tmpdir, 'sock'), b'secret', None,
+                                      tempdir=tmpdir, return_code=True,
+                                      runtime_exception="KeyboardInterrupt('signal 15')",
+                                      cleanup_exception='x')
+            real = CT.run_server
+            CT.run_server = fake_run_server
+            try:
+                CT.tasks_server_start(info)
+            finally:
+                CT.run_server = real
+        self.assertTrue(seen, 'run_server was not called')
+        self.assertEqual(set(seen).difference(CT.run_server_known_kwargs), set())
+
     def test_unit_coldoc_src_root(self):
         # ColDoc logs an error if COLDOC_SRC_ROOT is unset, and warns if it is
         # not the parent of the ColDocDjango directory in PYTHONPATH
