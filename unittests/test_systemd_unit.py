@@ -111,6 +111,19 @@ class TestSystemdUnit(unittest.TestCase):
         self.assertEqual(len(execstart), 1)
         self.assertIn('coldoc_tasks_cli coldoc django_start', execstart[0])
 
+    def test_django_start_kwargs_are_known_to_run_server(self):
+        # `coldoc_tasks_cli coldoc django_start` (as in the unit) passes the
+        # settings to run_server, that warned "Some kwargs were ignored: {'pythonpath'}"
+        class settings:
+            COLDOC_TASKS_INFOFILE = '/nonexistent/info'
+            COLDOC_TASKS_PYTHONPATH = '/nonexistent/code'
+        kwargs = {}
+        CT._read_django_settings(kwargs, settings)
+        # used by tasks_django_server_start and tasks_server_start themselves
+        for k in ('python', 'infofile', 'address', 'authkey'):
+            kwargs.pop(k, None)
+        self.assertEqual(set(kwargs).difference(CT.run_server_known_kwargs), set())
+
     @unittest.skipUnless(shutil.which('systemd-analyze'), 'needs systemd-analyze')
     def test_unit_verify(self):
         # `systemd-analyze verify` also checks that the ExecStart program exists:

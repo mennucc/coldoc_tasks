@@ -549,6 +549,11 @@ def _sigterm_as_sigint():
     return signal.signal(signal.SIGTERM, handler)
 
 
+# the keyword arguments that `run_server` knows (the others are logged as ignored);
+# `pythonpath` is used only to autostart the server, and is kept in the infofile
+run_server_known_kwargs = ('default_tempdir', 'tempdir', 'with_django', 'logfile', 'pid',
+                           'return_code', 'pythonpath')
+
 def run_server(address, authkey, infofile, **kwargs):
     """ returns the `kwargs`, containing also `kwargs["return_code"]`"""
     # Python 3.14+ changed the default start method to 'forkserver' on POSIX platforms.
@@ -590,7 +595,7 @@ def run_server(address, authkey, infofile, **kwargs):
         if logfile_temp_created:
             tasks_server_writeinfo(infofile, address, authkey, **kwargs)
     #
-    s = set(kwargs.keys()).difference(['default_tempdir','tempdir','with_django','logfile','pid','return_code'])
+    s = set(kwargs.keys()).difference(run_server_known_kwargs)
     if s:
         logger.warning('Some kwargs were ignored: %r ', s)
     # `register` is a classmethod: a new subclass for each server, so that the
