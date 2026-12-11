@@ -55,7 +55,9 @@ WorkingDirectory=/home/coldoc_data/coldoc_tasks_workdir/
 # from the settings COLDOC_TASKS_INFOFILE, _SOCKET, _TEMPDIR, _LOGFILE
 ExecStart=/home/coldoc_sw/ColDoc_virtualenv/bin/coldoc_tasks_cli coldoc django_start
 # on SIGINT the server joins the running jobs (1 second each, then they are
-# terminated), and clears the pid in the info file; on SIGTERM it would not
+# terminated), and clears the pid in the info file; newer versions do the
+# same on SIGTERM (the systemd default), older ones die without cleanup:
+# SIGINT works with all of them
 KillSignal=SIGINT
 TimeoutStopSec=60
 Restart=on-failure

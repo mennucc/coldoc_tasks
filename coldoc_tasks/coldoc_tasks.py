@@ -71,7 +71,7 @@ and writes the infofile
 
 import os, sys, io, time, pickle, base64, functools
 import subprocess, multiprocessing.managers
-import random, socket, struct, tempfile, copy, threading
+import random, socket, struct, tempfile, copy, threading, signal
 from pathlib  import Path
 from datetime import datetime
 
@@ -530,6 +530,25 @@ def _fork_mp_wrapper(*args, **kwargs):
     os.unlink(F)
 
 
+def _sigterm_as_sigint():
+    """ In this process, SIGTERM (the default signal of `kill` and of systemd)
+    raises `KeyboardInterrupt`, as SIGINT does, so that the server cleans up.
+    The processes forked from this one (the jobs, the pool workers) inherit the
+    handler: there it restores the default action and kills the process, as
+    before (`terminate()` uses SIGTERM).
+    Returns the previous handler, or `None` if not in the main thread. """
+    if threading.current_thread() is not threading.main_thread():
+        return None
+    server_pid = os.getpid()
+    def handler(signum, frame):
+        if os.getpid() != server_pid:
+            signal.signal(signum, signal.SIG_DFL)
+            os.kill(os.getpid(), signum)
+            return
+        raise KeyboardInterrupt('signal %d' % signum)
+    return signal.signal(signal.SIGTERM, handler)
+
+
 def run_server(address, authkey, infofile, **kwargs):
     """ returns the `kwargs`, containing also `kwargs["return_code"]`"""
     # Python 3.14+ changed the default start method to 'forkserver' on POSIX platforms.
@@ -586,6 +605,8 @@ def run_server(address, authkey, infofile, **kwargs):
     #
     server = None
     pools = {}
+    # cleanup on SIGTERM too
+    previous_sigterm = _sigterm_as_sigint()
     # default pool
     pools[True] = default_pool = multiprocessing.pool.Pool()
     processes = kwargs.get('processes', {})
@@ -865,6 +886,9 @@ def run_server(address, authkey, infofile, **kwargs):
         kwargs['cleanup_exception'] = repr(E)
     else:
         kwargs.pop('cleanup_exception', None)
+    #
+    if previous_sigterm is not None:
+        signal.signal(signal.SIGTERM, previous_sigterm)
     #
     if logfile_temp_created and logfile:
         try:

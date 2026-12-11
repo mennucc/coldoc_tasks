@@ -362,7 +362,9 @@ In the Django settings:
 
 The unit sets `KillSignal=SIGINT`: on `SIGINT` the server joins the running
 jobs (1 second each, then they are terminated) and clears its pid in the
-infofile; on `SIGTERM` (the systemd default) it would die without cleanup.
+infofile. Since 2026-12 the server does the same on `SIGTERM` (the default of
+`kill` and of systemd); older versions die without cleanup, hence the
+`KillSignal=SIGINT`. The jobs forked from the server still die on `SIGTERM`.
 
 When the code of the portal is upgraded, restart the service too: the jobs
 are forks of the server, and run the code that the server loaded.

@@ -61,16 +61,46 @@ class TestSystemdUnit(unittest.TestCase):
             self.assertFalse(os.path.exists(sock), 'the socket was not removed')
             self.assertFalse(CT.task_server_check(info)[0])
 
-    def test_sigterm_does_not_clean_up(self):
-        # why the unit sets KillSignal=SIGINT: on SIGTERM (systemd's default)
-        # the server dies without cleanup, and the info file keeps the dead pid
+    def test_sigterm_cleans_up(self):
+        # SIGTERM (the default of `kill` and of systemd) cleans up as SIGINT
         with tempfile.TemporaryDirectory(prefix='coldoc_tasks_unit_') as tmpdir:
             proc, info, sock = self._start_server(tmpdir)
             proc.send_signal(signal.SIGTERM)
-            proc.wait(timeout=30)
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                self.fail('the server did not stop on SIGTERM')
             sock_, auth_, pid_, other_ = CT.tasks_server_readinfo(info)
-            self.assertEqual(pid_, proc.pid)
-            self.assertFalse(CT.task_server_check(info)[0])
+            self.assertIsNone(pid_, 'the info file still has the pid')
+            self.assertFalse(os.path.exists(sock), 'the socket was not removed')
+
+    @unittest.skipUnless(hasattr(os, 'fork'), 'needs fork')
+    def test_sigterm_still_kills_forked_children(self):
+        # the jobs are forked from the server and inherit the handler; the
+        # server terminates them with SIGTERM: they must die as before
+        previous = CT._sigterm_as_sigint()
+        self.assertIsNotNone(previous)
+        try:
+            r, w = os.pipe()
+            pid = os.fork()
+            if pid == 0:
+                try:
+                    os.close(r)
+                    os.write(w, b'x')
+                    time.sleep(60)
+                finally:
+                    os._exit(3)
+            os.close(w)
+            os.read(r, 1)
+            os.close(r)
+            os.kill(pid, signal.SIGTERM)
+            _, status = os.waitpid(pid, 0)
+            self.assertTrue(os.WIFSIGNALED(status), 'the child exited with %r' % status)
+            self.assertEqual(os.WTERMSIG(status), signal.SIGTERM)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
 
     def test_unit_kill_signal(self):
         with open(unit) as f:
