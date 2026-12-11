@@ -27,3 +27,6 @@ dependencies = [
 
 [project.scripts]
 coldoc_tasks_cli = "coldoc_tasks.coldoc_tasks_cli:main"
+
+[tool.setuptools]
+packages = ["coldoc_tasks", "coldoc_tasks.management", "coldoc_tasks.management.commands"]
