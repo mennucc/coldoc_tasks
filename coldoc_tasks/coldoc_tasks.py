@@ -1167,6 +1167,20 @@ def _fix_parameters(infofile=None, sock=None, auth=None,
     assert logfile in (None, True) or isinstance(logfile, (str, bytes, Path))
     return infofile, sock, auth, tempdir, logfile, other_
 
+def _infofile_locked(infofile):
+    """ True if the lock of `infofile` is held, that is, a server is running
+    (or starting) with it: `tasks_server_start` holds it for all the life of
+    the server, and the kernel releases it if the process dies """
+    try:
+        with mylockfile(infofile, timeout=0):
+            return False
+    except myLockTimeout:
+        return True
+    except Exception as E:
+        logger.warning('Cannot check the lock of %r: %r', infofile, E)
+        return False
+
+
 def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
                            pythonpath=None,
                            cwd=None,
@@ -1212,6 +1226,19 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
         ok, sock_, auth_, pid_ = task_server_check(infofile)
         if ok:
             return pid_, infofile
+        if _infofile_locked(infofile):
+            # a server holds the infofile (for all its life): it may be still
+            # starting (e.g. a slow django setup); do not remove its socket,
+            # nor start a second server, that could not lock the infofile
+            logger.warning('Tasks server of %r does not answer, but it holds the infofile: waiting', infofile)
+            end_t = time.time() + float(timeout)
+            while not ok and time.time() < end_t:
+                time.sleep(0.1)
+                ok, sock_, auth_, pid_ = task_server_check(infofile)
+            if ok:
+                return pid_, infofile
+            logger.error('Tasks server of %r holds the infofile but does not answer', infofile)
+            return False, infofile
         if not ok and sock_ and os.path.exists(sock_):
             try:
                 os.unlink(sock_)
