@@ -1,0 +1,65 @@
+# Example systemd unit: run the coldoc_tasks server of a Django portal
+# (e.g. ColDoc) as its own service, instead of autostarting it from the web
+# server. Under Apache the autostarted server lives in apache2.service's
+# cgroup, so stopping or restarting Apache kills it (with KillMode=mixed,
+# Debian's default, by SIGKILL: no cleanup, running jobs lost).
+#
+# Install: copy to /etc/systemd/system/coldoc_tasks-NAME.service, adapt the
+# paths and the user, then
+#    systemctl daemon-reload
+#    systemctl enable --now coldoc_tasks-NAME
+# and in the Django settings of the portal:
+#  - COLDOC_TASKS_AUTOSTART = ''  (otherwise, while this service is down,
+#    the web server starts its own server, which holds the lock of the
+#    info file and blocks this service);
+#  - COLDOC_TASKS_TEMPDIR (or COLDOC_TASKS_SOCKET) outside /tmp: Apache has
+#    PrivateTmp=yes, and would not see a socket in this service's /tmp.
+# After an upgrade of the portal code: `systemctl restart coldoc_tasks-NAME`
+# (the jobs are forks of the server, they run the code it loaded).
+# See README.md, "Running the server as a systemd service".
+
+[Unit]
+Description=coldoc_tasks server for a Django portal
+After=network.target
+
+[Service]
+Type=simple
+# the same user (and group) as the web application, e.g. as in
+#   WSGIDaemonProcess ... user=coldoc_data group=coldoc_data
+User=coldoc_data
+Group=coldoc_data
+Environment=COLDOC_SITE_ROOT=/home/coldoc_data/ColDoc_EDB
+Environment=DJANGO_SETTINGS_MODULE=ColDocDjango.settings
+Environment=PYTHONPATH=/home/coldoc_sw/ColDoc_production/ColDocDjango
+# the working directory must exist (systemd does not create it)
+WorkingDirectory=/home/coldoc_data/coldoc_tasks_workdir/
+#
+# Optional: a private directory in /run for the socket. systemd creates
+# /run/EDB-coldoc_tasks before starting the service, owned by User=/Group=
+# (and fixes the owner if it exists), and passes its path in the environment
+# variable RUNTIME_DIRECTORY. Then set, in the Django settings,
+#    COLDOC_TASKS_TEMPDIR = '/run/EDB-coldoc_tasks'
+# (/run is not affected by Apache's PrivateTmp). RuntimeDirectoryMode: the
+# default is 0755. RuntimeDirectoryPreserve=yes keeps the directory when the
+# service stops (with the default, `no`, it is deleted with its contents),
+# needed since the web application uses it too; /run is emptied at reboot.
+# Alternatively, independent of this service, a line in
+# /etc/tmpfiles.d/EDB-coldoc_tasks.conf creates it at boot:
+#    d /run/EDB-coldoc_tasks 0700 coldoc_data coldoc_data -
+# Note: systemd does not allow comments at the end of a line.
+#RuntimeDirectory=EDB-coldoc_tasks
+#RuntimeDirectoryMode=0700
+#RuntimeDirectoryPreserve=yes
+#
+# runs in the foreground; the info file, socket, tempdir and logfile come
+# from the settings COLDOC_TASKS_INFOFILE, _SOCKET, _TEMPDIR, _LOGFILE
+ExecStart=/home/coldoc_sw/ColDoc_virtualenv/bin/coldoc_tasks_cli coldoc django_start
+# on SIGINT the server joins the running jobs (1 second each, then they are
+# terminated), and clears the pid in the info file; on SIGTERM it would not
+KillSignal=SIGINT
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

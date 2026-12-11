@@ -236,6 +236,13 @@ Integration with Django is thru these variables in the _setting.py_ file
   (used when the server is autostarted).
   If absent, a temporary file is used.
 
+- `COLDOC_TASKS_TEMPDIR`  
+  the directory where the server creates its temporary directory
+  (with the socket, if `COLDOC_TASKS_SOCKET` is not set);
+  it must be writable by the user running the server.
+  If absent, the system temporary directory is used (`/tmp`):
+  see below, for Apache, why this may be a problem.
+
 - `COLDOC_TASKS_PASSWORD`  
   the password used to secure communications (used when the server is autostarted);
   if absent, a random password will be generated.
@@ -314,6 +321,54 @@ A server will be started only if
 - it is in the list specified in the env variable `COLDOC_TASKS_AUTOSTART` , and
 
 - it cannot be pinged.
+
+The autostarted server is a child of the web server: when the web server is
+stopped, it may be killed too. With Apache under systemd, it lives in the
+cgroup of `apache2.service`, and stopping or restarting Apache kills it
+(with `KillMode=mixed`, the Debian default, by `SIGKILL`: no cleanup, the
+running jobs are lost). Detaching it (`setsid`, double fork) does not help:
+systemd kills the processes of the cgroup, not the children. To avoid this,
+run the server as a service of its own, see below.
+
+running the server as a systemd service
+---------------------------------------
+
+The file `etc/coldoc_tasks.service` is an example systemd unit, that runs
+
+    coldoc_tasks_cli coldoc django_start
+
+in the foreground, as the user of the web application. Copy it to
+`/etc/systemd/system/`, adapt paths and user, then
+
+    systemctl daemon-reload
+    systemctl enable --now coldoc_tasks.service
+
+In the Django settings:
+
+- set `COLDOC_TASKS_AUTOSTART = ''`: otherwise, while the service is down or
+  restarting, the web server would start a server of its own, which holds
+  the lock of the infofile and blocks the service;
+
+- put the socket outside `/tmp`, with `COLDOC_TASKS_TEMPDIR` (or
+  `COLDOC_TASKS_SOCKET`): Apache in Debian runs with `PrivateTmp=yes`, so
+  its `/tmp` is not the `/tmp` of the service, nor of a shell; with the
+  socket in Apache's private `/tmp`, even `coldoc_tasks_cli coldoc ping INFOFILE`
+  from a shell fails with `FileNotFoundError`. A directory such as
+  `SITE/run/tmp`, owned by the user of the web application, works for all.
+  Note: the temporary directory recorded in an existing infofile is reused
+  as long as it exists (and belongs to the user), so a new
+  `COLDOC_TASKS_TEMPDIR` takes effect when that one is gone (for Apache:
+  its private `/tmp` is recreated at each start).
+
+The unit sets `KillSignal=SIGINT`: on `SIGINT` the server joins the running
+jobs (1 second each, then they are terminated) and clears its pid in the
+infofile; on `SIGTERM` (the systemd default) it would die without cleanup.
+
+When the code of the portal is upgraded, restart the service too: the jobs
+are forks of the server, and run the code that the server loaded.
+The web application notices a server started (or restarted) later: the
+`fork_class` chooser (`choose_best_fork_class`) checks again the servers
+every 2 minutes, and when the infofile changes.
 
 examples
 --------
