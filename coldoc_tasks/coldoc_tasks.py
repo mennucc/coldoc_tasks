@@ -1233,17 +1233,22 @@ def __tasks_daemon_autostart_nolock(infofile=None, address=None, authkey=None,
             return pid_, infofile
         if _infofile_locked(infofile):
             # a server holds the infofile (for all its life): it may be still
-            # starting (e.g. a slow django setup); do not remove its socket,
-            # nor start a second server, that could not lock the infofile
+            # starting (e.g. a slow django setup), or exiting; do not remove
+            # its socket, nor start a second server, that could not lock the
+            # infofile: wait until it answers, or it exits and releases the lock
             logger.warning('Tasks server of %r does not answer, but it holds the infofile: waiting', infofile)
             end_t = time.time() + float(timeout)
-            while not ok and time.time() < end_t:
+            locked = True
+            while locked and time.time() < end_t:
                 time.sleep(0.1)
                 ok, sock_, auth_, pid_ = task_server_check(infofile)
-            if ok:
-                return pid_, infofile
-            logger.error('Tasks server of %r holds the infofile but does not answer', infofile)
-            return False, infofile
+                if ok:
+                    return pid_, infofile
+                locked = _infofile_locked(infofile)
+            if locked:
+                logger.error('Tasks server of %r holds the infofile but does not answer', infofile)
+                return False, infofile
+            # the server exited: what is left is stale, as below
         if not ok and sock_ and os.path.exists(sock_):
             try:
                 os.unlink(sock_)
