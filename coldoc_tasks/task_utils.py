@@ -253,7 +253,8 @@ def __fork_reentrat_test(fork_class, depth = 3,  sleep=0.1):
     else:
         logger.info(' raising ValueError at depth 0')
         raise ValueError('Emitted ValueError to test')
-    ret = f.wait(timeout=(2. * sleep + 3.))
+    # generous: on a loaded server each nested fork may take seconds
+    ret = f.wait(timeout=(2. * max(sleep, 0) + 30. * (depth + 1)))
     return 'happy' if (sleep > 0 and depth == 0) else ret
 
 ############################
@@ -303,7 +304,9 @@ def test_fork(fork_class, print_ = print):
         for j in range(N):
             r = None
             try:
-                r = ff[j].wait(timeout = 0.3)
+                # generous: the chain has D nested forks (it was 0.3 sec, too short
+                # on a loaded server: ColdocTasksTimeoutError)
+                r = ff[j].wait(timeout = 30. * (D + 2))
             except ValueError as E:
                 if not j:
                     print_(' Caught {!r}, as expected'.format(E))
