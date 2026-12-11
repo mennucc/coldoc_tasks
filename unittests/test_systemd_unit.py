@@ -124,6 +124,18 @@ class TestSystemdUnit(unittest.TestCase):
             kwargs.pop(k, None)
         self.assertEqual(set(kwargs).difference(CT.run_server_known_kwargs), set())
 
+    def test_unit_coldoc_src_root(self):
+        # ColDoc logs an error if COLDOC_SRC_ROOT is unset, and warns if it is
+        # not the parent of the ColDocDjango directory in PYTHONPATH
+        env = {}
+        with open(unit) as f:
+            for l in f:
+                if l.startswith('Environment='):
+                    k, v = l.strip()[len('Environment='):].split('=', 1)
+                    env[k] = v
+        self.assertIn('COLDOC_SRC_ROOT', env)
+        self.assertEqual(os.path.join(env['COLDOC_SRC_ROOT'], 'ColDocDjango'), env['PYTHONPATH'])
+
     @unittest.skipUnless(shutil.which('systemd-analyze'), 'needs systemd-analyze')
     def test_unit_verify(self):
         # `systemd-analyze verify` also checks that the ExecStart program exists:

@@ -30,6 +30,9 @@ User=coldoc_data
 Group=coldoc_data
 Environment=COLDOC_SITE_ROOT=/home/coldoc_data/ColDoc_EDB
 Environment=DJANGO_SETTINGS_MODULE=ColDocDjango.settings
+# for ColDoc: COLDOC_SRC_ROOT is the parent of the ColDocDjango directory
+# in PYTHONPATH (ColDoc guesses it, but logs an error if it is unset)
+Environment=COLDOC_SRC_ROOT=/home/coldoc_sw/ColDoc_production
 Environment=PYTHONPATH=/home/coldoc_sw/ColDoc_production/ColDocDjango
 # the working directory must exist (systemd does not create it)
 WorkingDirectory=/home/coldoc_data/coldoc_tasks_workdir/
