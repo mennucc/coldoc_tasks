@@ -50,7 +50,8 @@ from coldoc_tasks.exceptions import *
 try:
     import celery
 except ImportError:
-    logger.error('Cannot import `celery`')
+    # celery is optional: say it only when it is asked for (main(), tasks_daemon_autostart())
+    logger.debug('Cannot import `celery`, the celery backend is not available')
     if __name__ == '__main__':
         sys.exit(1)
     celery = None
@@ -343,6 +344,10 @@ def tasks_daemon_autostart(celeryconfig,
     The argument `opt` overrides that env variable. The argument `force`, if set, ignores the previous two.
       """
     #
+    if celery is None:
+        logger.error('Cannot import `celery`: cannot start the Celery daemon')
+        return False
+    #
     #
     ok = False
     if opt is None:
@@ -437,6 +442,10 @@ def main(argv):
     #
     if not argv:
         print(__doc__)
+        return False
+    #
+    if celery is None:
+        logger.error('Cannot import `celery`: the `celery` commands need it')
         return False
     #
     if 'status' == argv[0] :
